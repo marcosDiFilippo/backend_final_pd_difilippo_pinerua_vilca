@@ -60,6 +60,7 @@ El cliente podrá gestionar la información relacionada con sus mascotas y consu
   - Consultar el detalle de cada mascota.
   - Editar sus datos.
   - Consultar información básica como nombre, especie, raza, sexo, fecha de nacimiento y peso.
+  - Subir, reemplazar o quitar una foto JPEG.
   - No podrá acceder a mascotas pertenecientes a otros clientes.
 
 - **Turnos**
@@ -107,7 +108,7 @@ El veterinario podrá organizar su agenda y acceder a la información clínica d
 
 - **Mascotas**
   - Consultar las mascotas registradas en la clínica.
-  - Acceder a sus datos y a la información necesaria para la atención.
+  - Acceder a sus datos, a su foto y a la información necesaria para la atención.
 
 - **Turnos**
   - Consultar los turnos que tiene asignados.
@@ -154,7 +155,7 @@ El personal de recepción podrá gestionar las tareas administrativas y coordina
 - **Clientes**
   - Consultar el listado de clientes.
   - Buscar clientes y acceder a sus datos.
-  - Consultar las mascotas asociadas a cada cliente para facilitar la gestión de turnos.
+  - Consultar las mascotas asociadas a cada cliente y su foto para facilitar la gestión de turnos.
 
 - **Pagos**
   - Registrar pagos correspondientes a turnos.
@@ -213,6 +214,9 @@ Las siguientes reglas definen el comportamiento esperado de las funcionalidades 
 - Cada mascota tendrá un único dueño registrado.
 - Un cliente solo podrá consultar y gestionar sus propias mascotas.
 - El personal veterinario y los roles administrativos accederán a las mascotas según sus permisos.
+- Cada mascota puede tener una foto JPEG. La foto se guarda en MySQL, no en Firestore.
+- El cliente dueño o un administrador pueden subir, reemplazar o borrar la foto.
+- El cliente dueño, el veterinario, la recepción y el administrador pueden ver la foto.
 - Las mascotas relacionadas con turnos o tratamientos no deben eliminarse físicamente si eso implica perder información histórica. Se priorizará la desactivación cuando corresponda.
 
 ### 4.3. Turnos y agenda
@@ -341,7 +345,7 @@ MySQL será la fuente de verdad de los datos del dominio de PataSana.
 Las tablas principales serán:
 
 - `users`: perfil del usuario, UID de Firebase, rol y estado.
-- `pets`: mascotas y sus dueños.
+- `pets`: mascotas, sus dueños y una foto JPEG opcional.
 - `appointments`: turnos y agenda.
 - `treatments`: tratamientos indicados.
 - `payments`: pagos asociados a turnos.
@@ -349,6 +353,18 @@ Las tablas principales serán:
 El historial clínico se obtendrá combinando los turnos completados y los tratamientos de una mascota. No tendrá una tabla independiente en esta primera versión.
 
 La estructura detallada, los atributos, las relaciones y las restricciones se documentan en `database.md`. El script de creación se encuentra en `script.sql`.
+
+#### 5.4.1. Fotos de mascotas
+
+- La foto se guarda en la misma tabla `pets`, en las columnas `photo_data`, `photo_mime`, `photo_size`, `photo_sha256` y `photo_updated_at`.
+- `photo_data` es un `MEDIUMBLOB` con JPEG binario. No se guarda Base64.
+- El cliente comprime antes de subir: máximo 800 px y 200 KB.
+- El servidor acepta hasta 1 MB, valida tipo y dimensiones, y calcula SHA-256.
+- La API expone `PUT /api/pets/:id/photo`, `GET /api/pets/:id/photo` y `DELETE /api/pets/:id/photo`.
+- La descarga usa `ETag` y admite `304 Not Modified`.
+- Los listados de mascotas no incluyen `photo_data`; solo metadatos y `photoUrl`.
+- Firestore no almacena fotos de mascotas.
+- La baja lógica de la mascota conserva la foto. Para quitarla, se usa el endpoint `DELETE`.
 
 ### 5.5. Firebase Authentication y Firestore
 
@@ -365,7 +381,7 @@ El backend verificará el token mediante Firebase Admin SDK, obtendrá el `uid` 
 
 Firebase Authentication no reemplaza la tabla `users`: Firebase administra la identidad y las credenciales, mientras que MySQL almacena el perfil y los datos propios del negocio.
 
-**Firestore** queda reservado para información complementaria y flexible que no forme parte del dominio relacional principal. Su uso inicial puede incluir preferencias del usuario y notificaciones. No se duplicarán en Firestore las mascotas, los turnos, los tratamientos ni los pagos.
+**Firestore** queda reservado para información complementaria y flexible que no forme parte del dominio relacional principal. Su uso inicial puede incluir preferencias del usuario y notificaciones. No se duplicarán en Firestore las mascotas, los turnos, los tratamientos, los pagos ni las fotos de mascotas.
 
 ## 6. Modelo de dominio
 
@@ -449,6 +465,17 @@ La creación de la cuenta en Firebase y la creación del perfil en MySQL son ope
 4. El cliente puede consultar sus pagos.
 5. El administrador puede consultar los pagos generales y el balance de la clínica.
 
+### 7.6. Carga y consulta de la foto de una mascota
+
+1. El cliente dueño o un administrador selecciona un JPEG.
+2. El cliente lo comprime a un máximo de 800 px y 200 KB.
+3. El cliente envía `PUT /api/pets/:id/photo`.
+4. La API valida ownership, tipo, tamaño, magic bytes y dimensiones.
+5. La API calcula SHA-256 y guarda la foto en `pets`.
+6. La web o Android consultan `GET /api/pets/:id/photo` con el token.
+7. La API responde la imagen con `ETag`; si no cambió, responde `304`.
+8. Para quitarla, el dueño o el administrador usan `DELETE /api/pets/:id/photo`.
+
 ## 8. Seguridad y permisos
 
 La seguridad no dependerá únicamente de ocultar botones o pantallas en los frontends.
@@ -458,6 +485,7 @@ La seguridad no dependerá únicamente de ocultar botones o pantallas en los fro
 - El backend consultará el usuario en MySQL y comprobará que esté activo.
 - La autorización se resolverá en el backend según el rol almacenado en MySQL.
 - El backend verificará la propiedad de los recursos: por ejemplo, un cliente solo podrá acceder a sus mascotas y a la información asociada a ellas.
+- La foto de una mascota se protege con el mismo ownership: solo el dueño, el personal autorizado o un admin pueden leerla; solo el dueño o un admin pueden cambiarla.
 - No se permitirá que el frontend decida o fuerce su propio rol.
 - Las credenciales de Firebase Admin y las contraseñas de la base de datos serán secretos del servidor; nunca se incluirán en el código de React ni en la aplicación Android.
 - Las comunicaciones con el backend deberán realizarse mediante HTTPS en entornos desplegados.
@@ -486,6 +514,7 @@ El proyecto contempla la construcción e integración de los siguientes componen
 - Integración de Firebase Authentication.
 - Control de acceso por roles.
 - Gestión de mascotas, turnos, tratamientos, historial clínico y pagos.
+- Gestión de fotos de mascotas con almacenamiento en MySQL.
 - Documentación técnica y funcional necesaria para ejecutar y mantener el proyecto.
 
 ## 10. Fuera del alcance inicial
@@ -498,6 +527,7 @@ Para mantener acotada la primera versión, no se consideran funcionalidades cent
 - Integración con sistemas contables o medios de pago externos.
 - Comercio electrónico o venta de productos veterinarios.
 - Geolocalización y seguimiento de mascotas.
+- Almacenamiento externo de imágenes (Firebase Storage, S3, filesystem). Las fotos se guardan en MySQL.
 - Multi-sucursal o administración de varias clínicas independientes.
 
 Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no deben asumirse como requisitos de la primera versión.
@@ -506,7 +536,7 @@ Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no debe
 
 - **Una única fuente de datos:** web y Android consumirán la misma API y trabajarán sobre la misma base MySQL.
 - **Backend responsable de las reglas:** las validaciones de negocio, autorización y consistencia no dependerán del frontend.
-- **Separación de responsabilidades:** Firebase Auth administra identidad; MySQL administra el dominio; Firestore se reserva para datos complementarios.
+- **Separación de responsabilidades:** Firebase Auth administra identidad; MySQL administra el dominio y las fotos; Firestore se reserva para datos complementarios.
 - **Interfaces por rol:** cada perfil visualizará las operaciones que tiene permitidas.
 - **Contratos consistentes:** ambos clientes utilizarán los mismos endpoints, parámetros y estructuras de respuesta.
 - **Manejo de estados:** las operaciones deberán contemplar carga, éxito, errores y resultados vacíos.

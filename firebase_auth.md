@@ -157,6 +157,19 @@ dentro del token), pero no los utilizaremos inicialmente para almacenar
 el rol, porque queremos mantener los permisos del negocio centralizados
 en MySQL.
 
+### 3.1. Fotos de mascotas
+
+Firebase Authentication no almacena fotos de mascotas. Tampoco se
+guardan en Firestore.
+
+La foto se guarda en MySQL, en la tabla `pets`, en las columnas
+`photo_data`, `photo_mime`, `photo_size`, `photo_sha256` y
+`photo_updated_at`.
+
+La API la expone por `GET /api/pets/:id/photo`. El acceso se autoriza con
+el Firebase ID Token y las reglas de ownership de la mascota. Firestore
+solo se usa para preferencias y notificaciones.
+
 ## 4. Qué sucede cuando un usuario se registra en PataSana
 
 El registro debe crear la identidad en Firebase Authentication y,
@@ -490,3 +503,5 @@ API REST de PataSana
     acceder a los recursos.
 -   Esta documentación cubre Firebase Authentication y su integración
     con Express y MySQL. Firestore se documentará por separado.
+-   Firestore no almacena fotos de mascotas. Las fotos viven en MySQL y
+    se sirven por la API.
