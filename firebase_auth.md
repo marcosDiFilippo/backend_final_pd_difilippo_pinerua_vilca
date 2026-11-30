@@ -1,39 +1,43 @@
-# PataSana --- Autenticación con Firebase Authentication y JWT
+# PataSana — Firebase Authentication (Android) y JWT web
 
-## 1. Tipo de autenticación que vamos a usar: JWT
+> **Alcance:** este documento describe Firebase Authentication para la
+> app Android. La web React usa un JWT propio de Express, cookie
+> HttpOnly y CSRF. La especificación web está en `AUTH.md`.
+>
+> Las secciones 2 a 7 describen los campos y flujos de Firebase para
+> mobile. La web no usa Firebase Authentication.
 
-PataSana utilizará autenticación basada en **JSON Web Tokens (JWT)**,
-utilizando **Firebase Authentication** como proveedor de identidad.
+## 1. Dos mecanismos de autenticación
 
-Cuando una persona inicia sesión correctamente, Firebase Authentication
-emite un **Firebase ID Token**. Este token tiene formato JWT y será el
-token de acceso (*access token*) que los clientes utilizarán para
-consumir nuestra API REST desarrollada con Express.
+PataSana tiene dos emisores de token:
 
-Los dos clientes de PataSana ---la aplicación web en React y la
-aplicación móvil nativa Android en Java--- utilizarán el mismo
-mecanismo:
+- **Web:** JWT firmado por Express.
+- **Android:** Firebase ID Token firmado por Firebase.
 
-1.  El usuario inicia sesión mediante Firebase Authentication.
-2.  Firebase devuelve una sesión autenticada y permite obtener un
-    Firebase ID Token.
-3.  El cliente envía ese token a Express en la cabecera
-    `Authorization: Bearer <token>`.
-4.  Express verifica el token mediante Firebase Admin SDK.
-5.  Express identifica al usuario mediante el `uid` incluido en el token
-    y consulta sus datos y permisos en MySQL.
-6.  Si el token es válido y el usuario está habilitado, la API procesa
-    la petición según los permisos correspondientes.
+La API acepta ambos.
 
-### Decisión sobre los tokens
+Flujo Android:
 
-En esta etapa utilizaremos directamente el **Firebase ID Token como
-access token de la API**. No generaremos un segundo JWT propio de
-PataSana ni almacenaremos copias de los tokens en MySQL.
+1.  El usuario inicia sesión con Firebase Authentication.
+2.  Firebase devuelve una sesión y un Firebase ID Token.
+3.  Android envía el token en
+    `Authorization: Bearer <firebase-id-token>`.
+4.  Express verifica el token con Firebase Admin SDK.
+5.  Express busca el usuario por `users.firebase_uid` en MySQL.
+6.  Express lee el rol y el estado desde MySQL.
+7.  Si el token es válido y el usuario está activo, la API procesa la
+    petición.
 
-Esto permite estandarizar la autenticación entre React y Android,
-cumplir el requisito de utilizar access tokens y evitar mantener dos
-tipos de tokens para acceder a la misma API.
+Flujo web:
+
+1.  El usuario envía email y contraseña a `POST /api/auth/login`.
+2.  Express verifica bcrypt.
+3.  Express firma un JWT y lo guarda hasheado en `auth_tokens`.
+4.  Express setea cookies `access_token` y `csrf_token`.
+5.  El navegador envía la cookie en cada request.
+
+Los tokens mobile no se guardan en MySQL. Firebase administra su
+renovación y revocación.
 
 El ID Token tiene una duración limitada (habitualmente alrededor de una
 hora). Los SDK de Firebase administran la renovación mediante el refresh
@@ -293,8 +297,8 @@ se revierten automáticamente entre sí.
 
 ## 5. Qué sucede cuando un usuario inicia sesión con una cuenta de Firebase Authentication
 
-El inicio de sesión será el mismo para React y Android: ambos utilizarán
-Firebase Authentication con email y contraseña.
+El inicio de sesión con Firebase se usa solo en Android. La web usa
+email y contraseña contra `POST /api/auth/login` en Express.
 
 ### 5.1. Autenticación en Firebase
 
@@ -337,15 +341,16 @@ sin gestionar manualmente las claves criptográficas de Firebase.
 
 ### 5.3. Envío del token a Express
 
-El cliente utiliza el Firebase ID Token como access token para las
-peticiones protegidas:
+El cliente Android utiliza el Firebase ID Token como token de acceso
+para las peticiones protegidas:
 
 ``` http
 GET /api/pets
 Authorization: Bearer <firebase-id-token>
 ```
 
-El mismo formato se utilizará desde React y Android.
+Este formato se utiliza solo desde Android. La web usa la cookie
+`access_token` y CSRF.
 
 ### 5.4. Verificación del token en Express
 
@@ -486,12 +491,11 @@ API REST de PataSana
 ## 7. Decisiones y límites de esta etapa
 
 -   Firebase Authentication será el proveedor de identidad y
-    credenciales.
--   El Firebase ID Token será el JWT utilizado como access token para la
-    API.
--   No generaremos un segundo JWT propio mientras mantengamos esta
-    decisión.
--   No guardaremos copias de los ID Tokens en MySQL.
+    credenciales para Android.
+-   El Firebase ID Token será el token de acceso mobile para la API.
+-   La web usará un JWT propio de Express, con cookie HttpOnly y CSRF.
+-   No guardaremos copias de los Firebase ID Tokens en MySQL. Los tokens
+    web se guardan como hash SHA-256 en `auth_tokens`.
 -   MySQL conservará los usuarios de dominio, sus roles y sus relaciones
     con las entidades del negocio.
 -   `users.firebase_uid` será único y vinculará MySQL con Firebase

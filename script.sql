@@ -11,10 +11,12 @@ USE patasana;
 
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    firebase_uid VARCHAR(128) NOT NULL,
+    firebase_uid VARCHAR(128) NULL COMMENT 'UID de Firebase para usuarios mobile',
+    password_hash VARCHAR(255) NULL COMMENT 'Hash bcrypt para usuarios web',
     first_name VARCHAR(100) NOT NULL,
     last_name VARCHAR(100) NOT NULL,
     email VARCHAR(255) NOT NULL,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
     phone VARCHAR(30) NULL,
     role ENUM('client', 'veterinarian', 'receptionist', 'admin') NOT NULL DEFAULT 'client',
     active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -23,7 +25,35 @@ CREATE TABLE IF NOT EXISTS users (
 
     CONSTRAINT pk_users PRIMARY KEY (id),
     CONSTRAINT uq_users_firebase_uid UNIQUE (firebase_uid),
-    CONSTRAINT uq_users_email UNIQUE (email)
+    CONSTRAINT uq_users_email UNIQUE (email),
+    CONSTRAINT chk_users_auth_method CHECK (
+        password_hash IS NOT NULL OR firebase_uid IS NOT NULL
+    )
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    jti CHAR(36) NOT NULL,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    token_type ENUM('access', 'refresh') NOT NULL DEFAULT 'access',
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at DATETIME NULL,
+    user_agent VARCHAR(255) NULL,
+    ip VARCHAR(45) NULL,
+
+    CONSTRAINT pk_auth_tokens PRIMARY KEY (id),
+    CONSTRAINT uq_auth_tokens_jti UNIQUE (jti),
+    CONSTRAINT uq_auth_tokens_hash UNIQUE (token_hash),
+    CONSTRAINT fk_auth_tokens_user
+        FOREIGN KEY (user_id) REFERENCES users(id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+
+    INDEX idx_auth_tokens_user (user_id),
+    INDEX idx_auth_tokens_expires (expires_at),
+    INDEX idx_auth_tokens_revoked (revoked_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS pets (
@@ -166,6 +196,27 @@ CREATE TABLE IF NOT EXISTS payments (
     INDEX idx_payments_payment_date (payment_date)
 ) ENGINE=InnoDB;
 
+-- -----------------------------------------------------------------------------
+-- Usuario administrador inicial de demostracion.
+-- Email: admin@patasana.com
+-- Contrasena: Admin1234
+-- Cambiar la contrasena en un entorno real.
+-- -----------------------------------------------------------------------------
+INSERT IGNORE INTO users
+    (firebase_uid, password_hash, first_name, last_name, email, email_verified, phone, role, active)
+VALUES
+    (NULL, '$2b$12$tKQlImGVicvYMfRImsgw3eZRIdwv8f6lQxrUFzxs/JnoXyBZckWjy',
+     'Admin', 'PataSana', 'admin@patasana.com', TRUE, NULL, 'admin', TRUE);
+
+UPDATE users
+SET password_hash = '$2b$12$tKQlImGVicvYMfRImsgw3eZRIdwv8f6lQxrUFzxs/JnoXyBZckWjy',
+    first_name = 'Admin',
+    last_name = 'PataSana',
+    role = 'admin',
+    email_verified = TRUE,
+    active = TRUE
+WHERE email = 'admin@patasana.com';
+
 -- La foto de la mascota se guarda en la misma fila para simplificar el alcance.
 -- Los listados NO deben seleccionar photo_data; usar:
 --   (photo_sha256 IS NOT NULL) AS has_photo, photo_size, photo_sha256, photo_updated_at
@@ -249,3 +300,43 @@ CREATE TABLE IF NOT EXISTS payments (
 --             AND photo_updated_at IS NOT NULL
 --         )
 --     );
+
+-- -----------------------------------------------------------------------------
+-- Migración para bases existentes: doble autenticación web/mobile.
+-- Ejecutar una sola vez si la tabla users ya existía sin estas columnas.
+-- No ejecutar si la base se creó con el nuevo script.
+-- -----------------------------------------------------------------------------
+-- ALTER TABLE users
+--     MODIFY COLUMN firebase_uid VARCHAR(128) NULL
+--         COMMENT 'UID de Firebase para usuarios mobile',
+--     ADD COLUMN password_hash VARCHAR(255) NULL
+--         COMMENT 'Hash bcrypt para usuarios web'
+--         AFTER firebase_uid,
+--     ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE
+--         AFTER email,
+--     ADD CONSTRAINT chk_users_auth_method CHECK (
+--         password_hash IS NOT NULL OR firebase_uid IS NOT NULL
+--     );
+--
+-- CREATE TABLE auth_tokens (
+--     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+--     user_id BIGINT UNSIGNED NOT NULL,
+--     jti CHAR(36) NOT NULL,
+--     token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+--     token_type ENUM('access', 'refresh') NOT NULL DEFAULT 'access',
+--     expires_at DATETIME NOT NULL,
+--     revoked_at DATETIME NULL,
+--     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+--     last_used_at DATETIME NULL,
+--     user_agent VARCHAR(255) NULL,
+--     ip VARCHAR(45) NULL,
+--     CONSTRAINT pk_auth_tokens PRIMARY KEY (id),
+--     CONSTRAINT uq_auth_tokens_jti UNIQUE (jti),
+--     CONSTRAINT uq_auth_tokens_hash UNIQUE (token_hash),
+--     CONSTRAINT fk_auth_tokens_user
+--         FOREIGN KEY (user_id) REFERENCES users(id)
+--         ON UPDATE CASCADE ON DELETE CASCADE,
+--     INDEX idx_auth_tokens_user (user_id),
+--     INDEX idx_auth_tokens_expires (expires_at),
+--     INDEX idx_auth_tokens_revoked (revoked_at)
+-- ) ENGINE=InnoDB;

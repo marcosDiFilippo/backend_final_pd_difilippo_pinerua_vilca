@@ -1,0 +1,26 @@
+const usersService = require('../services/users.service');
+const authService = require('../services/auth.service');
+
+async function list(req, res) {
+  const users = await usersService.list(req.query);
+  res.json({ success: true, data: { users } });
+}
+
+async function update(req, res) {
+  const user = await usersService.updateAdmin(
+    req.params.id,
+    req.body,
+    req.user.id
+  );
+  res.json({ success: true, data: { user } });
+}
+
+async function verifyEmail(req, res) {
+  const user = await authService.verifyEmail(
+    req.params.id,
+    req.body.emailVerified
+  );
+  res.json({ success: true, data: { user } });
+}
+
+module.exports = { list, update, verifyEmail };

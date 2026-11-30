@@ -6,11 +6,13 @@ PataSana es un sistema de gestión para una clínica veterinaria. Permite admini
 
 La base de datos relacional **MySQL** será la fuente de verdad de toda la información propia del negocio.
 
-La autenticación se resolverá mediante **Firebase Authentication**:
-- Firebase administra las credenciales y la identidad de acceso.
+La autenticación tendrá dos vías:
+- **Web:** contraseña propia con bcrypt y JWT emitido por Express. Las sesiones se guardan en `auth_tokens`.
+- **Mobile:** Firebase Authentication. `users.firebase_uid` vincula el usuario de MySQL con Firebase.
 - Cada usuario de PataSana tendrá un registro en `users`.
-- `users.firebase_uid` vincula el usuario de MySQL con su cuenta de Firebase.
+- Un usuario puede tener contraseña web, Firebase UID o ambos.
 - Los roles y el estado de los usuarios se consultan en MySQL. No se confía en un rol enviado por el cliente ni se utiliza Firestore para almacenar permisos.
+- Firestore no almacena usuarios, mascotas, turnos, tratamientos ni pagos.
 
 Firestore queda reservado para información complementaria y flexible, como preferencias y notificaciones. No se duplicarán allí mascotas, turnos, tratamientos, pagos ni fotos de mascotas.
 
@@ -25,21 +27,23 @@ El historial clínico no será una tabla independiente. Se obtendrá a partir de
 
 ## 2. Tablas
 
-La primera versión de la base de datos tendrá cinco tablas principales: `users`, `pets`, `appointments`, `treatments` y `payments`.
+La primera versión de la base de datos tendrá seis tablas principales: `users`, `auth_tokens`, `pets`, `appointments`, `treatments` y `payments`.
 
 Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas utilizarán el motor InnoDB para permitir relaciones y transacciones.
 
 ### 2.1. `users`
 
-**Descripción:** almacena el perfil de cada usuario que participa en PataSana. No guarda contraseñas: esas credenciales son administradas exclusivamente por Firebase Authentication.
+**Descripción:** almacena el perfil de cada usuario que participa en PataSana. Un usuario web tiene contraseña propia. Un usuario mobile se vincula con Firebase Authentication. Un usuario puede tener ambos métodos.
 
 | Atributo | Tipo | Descripción |
 |---|---|---|
 | `id` | BIGINT UNSIGNED | Identificador interno del usuario. |
-| `firebase_uid` | VARCHAR(128) | UID único asignado por Firebase Authentication. |
+| `firebase_uid` | VARCHAR(128) | UID único de Firebase para usuarios mobile; puede ser nulo. |
+| `password_hash` | VARCHAR(255) | Hash bcrypt para usuarios web; puede ser nulo. |
 | `first_name` | VARCHAR(100) | Nombre del usuario. |
 | `last_name` | VARCHAR(100) | Apellido del usuario. |
 | `email` | VARCHAR(255) | Correo electrónico del usuario. |
+| `email_verified` | BOOLEAN | Indica si el email fue verificado. Default `FALSE`. |
 | `phone` | VARCHAR(30) | Teléfono; puede ser nulo. |
 | `role` | ENUM | Rol: `client`, `veterinarian`, `receptionist` o `admin`. |
 | `active` | BOOLEAN | Indica si el usuario está habilitado en PataSana. |
@@ -50,13 +54,50 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - Un usuario con rol `client` puede tener muchas mascotas.
 - Un usuario con rol `veterinarian` puede atender muchos turnos y llevar muchos tratamientos.
 - Un usuario puede registrar muchos pagos cuando actúa como personal de recepción o administrador.
+- Un usuario puede tener muchos tokens web en `auth_tokens`.
 
 **Constraints (restricciones):**
 - `id` es la clave primaria.
-- `firebase_uid` es obligatorio y único.
+- `firebase_uid` es único, pero puede ser nulo.
+- `password_hash` puede ser nulo.
+- El usuario debe tener `password_hash` o `firebase_uid`; el CHECK `chk_users_auth_method` lo exige.
 - `email` es obligatorio y único.
+- `email_verified` es obligatorio y por defecto vale `FALSE`.
 - `role` solo admite los cuatro roles definidos.
 - `active` es obligatorio y por defecto vale `TRUE`.
+
+### 2.1.1. `auth_tokens`
+
+**Descripción:** almacena las sesiones web activas. No almacena tokens mobile. Firebase administra las sesiones mobile.
+
+| Atributo | Tipo | Descripción |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | Identificador de la sesión. |
+| `user_id` | BIGINT UNSIGNED | Usuario dueño de la sesión. |
+| `jti` | CHAR(36) | Identificador único del JWT. |
+| `token_hash` | CHAR(64) | Hash SHA-256 del JWT; nunca el token crudo. |
+| `token_type` | ENUM | `access` o `refresh`. En esta versión se usa `access`. |
+| `expires_at` | DATETIME | Fecha UTC de expiración. |
+| `revoked_at` | DATETIME | Fecha UTC de revocación; nula si está activo. |
+| `created_at` | TIMESTAMP | Fecha de creación. |
+| `last_used_at` | DATETIME | Último uso registrado. |
+| `user_agent` | VARCHAR(255) | Navegador o cliente; puede ser nulo. |
+| `ip` | VARCHAR(45) | IP de origen; puede ser nula. |
+
+**Constraints:**
+- `id` es la clave primaria.
+- `jti` es único.
+- `token_hash` es único.
+- `user_id` referencia `users.id` con `ON DELETE CASCADE`.
+- Se indexan `user_id`, `expires_at` y `revoked_at`.
+- Los tokens vencidos o revocados se eliminan con un job de limpieza.
+
+**Vinculación web/mobile:**
+- El registro web crea `password_hash` y deja `firebase_uid` nulo.
+- El registro mobile crea `firebase_uid` y deja `password_hash` nulo.
+- Si existe un usuario web con el mismo email, el admin debe marcar `email_verified = TRUE`.
+- Firebase debe informar `email_verified = true`.
+- Solo entonces `register-profile` vincula el `firebase_uid` a la fila existente.
 
 ### 2.2. `pets`
 
@@ -268,6 +309,7 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 | `treatments` → `appointments` | 1 a N | Un tratamiento puede incluir varios turnos/sesiones. |
 | `appointments` → `payments` | 1 a N | Un turno puede tener uno o varios pagos. |
 | `users` → `payments` | 1 a N | Un usuario puede registrar varios pagos. |
+| `users` → `auth_tokens` | 1 a N | Un usuario web puede tener varias sesiones activas. |
 
 ### Consideraciones de integridad
 
@@ -277,4 +319,7 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 - `duration_minutes` se agrega con valor por defecto 30 para no romper turnos históricos. La API debe exponerlo como `durationMinutes` y validarlo tanto en el alta como en la modificación. El fin del turno se calcula en el backend y en los clientes para renderizar la agenda.
 - Los importes se almacenan con `DECIMAL`, evitando errores de precisión propios de los tipos de punto flotante.
 - La foto de mascota se guarda en `pets` como BLOB. Las consultas de listado deben seleccionar columnas explícitas y nunca `photo_data`. La única consulta que lee el BLOB es la descarga de la foto.
+- Los tokens web se guardan como hash SHA-256 en `auth_tokens`. No se guarda el JWT crudo.
+- Los tokens mobile no se guardan en MySQL. Firebase administra su emisión, renovación y revocación.
+- `auth_tokens` se limpia periódicamente: tokens vencidos o revocados con más de un día de antigüedad.
 - El historial clínico se consulta combinando los turnos completados y los tratamientos de una mascota; no se almacena información duplicada en una tabla `history`.

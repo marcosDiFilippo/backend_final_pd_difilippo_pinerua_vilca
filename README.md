@@ -18,7 +18,7 @@ El sistema contará con dos aplicaciones cliente independientes:
 
 Ambas aplicaciones consumirán una **API REST** (interfaz HTTP que permite que distintos sistemas intercambien información) centralizada. La API será responsable de aplicar las reglas del negocio, consultar y modificar la base de datos y controlar los permisos.
 
-La autenticación se realizará con **Firebase Authentication**. Firebase administrará las credenciales y la identidad de los usuarios, mientras que la API utilizará esa identidad para reconocer al usuario y consultar su perfil y rol en la base de datos MySQL.
+La autenticación tendrá dos mecanismos. La **web** usará un JWT propio emitido por Express. **Android** usará **Firebase Authentication**. MySQL almacenará perfiles, hashes bcrypt, roles y sesiones web. Firebase administrará la identidad mobile.
 
 De esta manera, las dos aplicaciones compartirán el mismo backend y la misma información. Una operación realizada desde la web deberá reflejarse también en la aplicación móvil, y viceversa.
 
@@ -27,7 +27,7 @@ De esta manera, las dos aplicaciones compartirán el mismo backend y la misma in
 - Desarrollar un sistema que permita gestionar las operaciones principales de una clínica veterinaria.
 - Ofrecer una experiencia de uso desde web y dispositivos Android.
 - Centralizar los datos del negocio en una única base de datos relacional.
-- Implementar autenticación segura mediante Firebase Authentication.
+- Implementar JWT web y Firebase Authentication mobile.
 - Diferenciar las funcionalidades disponibles según el rol del usuario.
 - Evitar duplicar reglas de negocio en los dos clientes: las validaciones y permisos importantes se resolverán en la API.
 - Mantener una arquitectura desacoplada, donde las aplicaciones cliente se comuniquen con el backend mediante endpoints REST.
@@ -344,7 +344,8 @@ MySQL será la fuente de verdad de los datos del dominio de PataSana.
 
 Las tablas principales serán:
 
-- `users`: perfil del usuario, UID de Firebase, rol y estado.
+- `users`: perfil del usuario, contraseña web, UID de Firebase, rol y estado.
+- `auth_tokens`: sesiones web con hash de token y revocación.
 - `pets`: mascotas, sus dueños y una foto JPEG opcional.
 - `appointments`: turnos y agenda.
 - `treatments`: tratamientos indicados.
@@ -366,22 +367,45 @@ La estructura detallada, los atributos, las relaciones y las restricciones se do
 - Firestore no almacena fotos de mascotas.
 - La baja lógica de la mascota conserva la foto. Para quitarla, se usa el endpoint `DELETE`.
 
-### 5.5. Firebase Authentication y Firestore
+### 5.5. Autenticación web y mobile
 
-**Firebase Authentication** se utilizará para:
-- Registrar cuentas mediante los proveedores habilitados, inicialmente email y contraseña.
-- Iniciar y cerrar sesión.
-- Administrar credenciales y recuperación de acceso.
-- Proporcionar un identificador único (`uid`) para cada cuenta.
-- Emitir Firebase ID Tokens para autenticar las solicitudes a la API.
+PataSana usa **dos mecanismos de autenticación**:
 
-**Firebase ID Token:** token firmado que el cliente enviará en el encabezado `Authorization: Bearer <token>` al consumir endpoints protegidos.
+- **Web:** JWT emitido por Express.
+- **Android:** Firebase ID Token emitido por Firebase Authentication.
 
-El backend verificará el token mediante Firebase Admin SDK, obtendrá el `uid` y buscará el perfil correspondiente en MySQL mediante `firebase_uid`. El rol y el estado del usuario se obtendrán de MySQL. No se emitirá un segundo JWT propio en esta arquitectura inicial: el Firebase ID Token se utilizará directamente como credencial de acceso a la API.
+La API acepta ambos:
 
-Firebase Authentication no reemplaza la tabla `users`: Firebase administra la identidad y las credenciales, mientras que MySQL almacena el perfil y los datos propios del negocio.
+- Web: cookie `access_token` HttpOnly y token CSRF.
+- Android: cabecera `Authorization: Bearer <firebase-id-token>`.
 
-**Firestore** queda reservado para información complementaria y flexible que no forme parte del dominio relacional principal. Su uso inicial puede incluir preferencias del usuario y notificaciones. No se duplicarán en Firestore las mascotas, los turnos, los tratamientos, los pagos ni las fotos de mascotas.
+El rol y el estado siempre se leen desde MySQL.
+
+**Web:**
+
+- `POST /api/auth/register` crea un cliente web con contraseña bcrypt.
+- `POST /api/auth/login` verifica la contraseña y setea cookies.
+- El access token dura 15 minutos.
+- El hash del token se guarda en `auth_tokens`.
+- `POST /api/auth/logout` revoca el token.
+- Las escrituras exigen `X-CSRF-Token`.
+- No hay refresh token.
+- El cambio de contraseña se hace desde el perfil con la contraseña actual y la nueva dos veces.
+
+**Mobile:**
+
+- Android hace login y registro con Firebase Authentication.
+- Android envía el Firebase ID Token a la API.
+- La API verifica el token con Firebase Admin SDK.
+- El perfil se busca por `users.firebase_uid`.
+- Si no existe, Android llama `POST /api/auth/register-profile`.
+- Firebase administra la sesión mobile. La API no guarda esos tokens.
+
+**Vinculación:** el admin marca `email_verified` en el usuario web. Firebase debe informar `email_verified = true`. Solo entonces `register-profile` vincula ambos métodos.
+
+**Firestore** queda reservado para preferencias y notificaciones. No se duplican usuarios, mascotas, turnos, tratamientos, pagos ni fotos.
+
+La especificación detallada está en `AUTH.md`.
 
 ## 6. Modelo de dominio
 
@@ -414,29 +438,43 @@ Los detalles de integridad referencial y restricciones se encuentran en `databas
 
 ## 7. Flujos principales de uso
 
-### 7.1. Registro de un cliente
+### 7.1. Registro web
 
-1. El usuario completa el formulario de registro desde la web o Android.
-2. El cliente utiliza Firebase Authentication para crear su cuenta.
-3. Firebase crea la identidad y devuelve el usuario autenticado.
-4. El cliente obtiene un Firebase ID Token.
-5. El cliente envía el token y los datos de perfil al endpoint de registro de perfil de la API.
-6. El backend verifica el token y obtiene el `uid`.
-7. El backend crea el registro correspondiente en MySQL, asignando el rol `client` desde el servidor.
-8. El usuario puede comenzar a utilizar las funcionalidades habilitadas para clientes.
+1. El usuario envía nombre, apellido, email y contraseña a `POST /api/auth/register`.
+2. La API valida los datos.
+3. La API hashea la contraseña con bcrypt 12.
+4. La API crea el usuario con rol `client` y `email_verified = FALSE`.
+5. El usuario inicia sesión con `POST /api/auth/login`.
 
-La creación de la cuenta en Firebase y la creación del perfil en MySQL son operaciones realizadas en sistemas diferentes. El backend deberá contemplar reintentos y evitar perfiles duplicados.
+### 7.1.1. Registro mobile
 
-### 7.2. Inicio de sesión
+1. Android crea la cuenta con Firebase Authentication.
+2. Android obtiene el Firebase ID Token.
+3. Android envía el token y el perfil a `POST /api/auth/register-profile`.
+4. La API verifica el token con Firebase Admin.
+5. La API crea el perfil MySQL con `firebase_uid` y rol `client`.
+6. Si el email ya existe en web, la vinculación exige email verificado en web y en Firebase.
 
-1. El usuario ingresa email y contraseña en la aplicación web o móvil.
-2. Firebase Authentication valida las credenciales.
-3. El cliente obtiene el Firebase ID Token.
-4. El cliente envía el token en las solicitudes protegidas a la API.
-5. Express verifica el token con Firebase Admin SDK.
-6. La API busca el perfil en MySQL mediante `firebase_uid`.
-7. La API comprueba que el usuario exista, esté activo y tenga permisos para la operación.
-8. La API procesa la solicitud y devuelve la respuesta.
+### 7.2. Inicio de sesión web
+
+1. El usuario envía email y contraseña a `POST /api/auth/login`.
+2. La API verifica bcrypt.
+3. La API firma un JWT de 15 minutos.
+4. La API guarda el hash del token en `auth_tokens`.
+5. La API setea las cookies `access_token` y `csrf_token`.
+6. El navegador envía la cookie en cada request.
+7. Las escrituras envían `X-CSRF-Token`.
+8. `POST /api/auth/logout` revoca el token.
+
+### 7.2.1. Inicio de sesión mobile
+
+1. Android inicia sesión con Firebase Authentication.
+2. Android obtiene el Firebase ID Token.
+3. Android envía `Authorization: Bearer <firebase-id-token>`.
+4. La API verifica el token con Firebase Admin.
+5. La API busca el perfil por `firebase_uid`.
+6. La API lee el rol y el estado desde MySQL.
+7. La API procesa la solicitud.
 
 ### 7.3. Solicitud y atención de un turno
 
@@ -480,14 +518,18 @@ La creación de la cuenta en Firebase y la creación del perfil en MySQL son ope
 
 La seguridad no dependerá únicamente de ocultar botones o pantallas en los frontends.
 
-- Los endpoints protegidos exigirán un Firebase ID Token válido.
-- El backend verificará firma, emisor, audiencia y expiración del token mediante Firebase Admin SDK.
+- Los endpoints protegidos exigirán cookie JWT web o Firebase ID Token mobile.
+- Para web, el backend verificará firma, emisor, audiencia, expiración y hash del token en `auth_tokens`.
+- Para mobile, el backend verificará el Firebase ID Token mediante Firebase Admin SDK.
 - El backend consultará el usuario en MySQL y comprobará que esté activo.
 - La autorización se resolverá en el backend según el rol almacenado en MySQL.
 - El backend verificará la propiedad de los recursos: por ejemplo, un cliente solo podrá acceder a sus mascotas y a la información asociada a ellas.
 - La foto de una mascota se protege con el mismo ownership: solo el dueño, el personal autorizado o un admin pueden leerla; solo el dueño o un admin pueden cambiarla.
 - No se permitirá que el frontend decida o fuerce su propio rol.
-- Las credenciales de Firebase Admin y las contraseñas de la base de datos serán secretos del servidor; nunca se incluirán en el código de React ni en la aplicación Android.
+- Las credenciales de Firebase Admin, el secreto JWT y las contraseñas de la base de datos serán secretos del servidor; nunca se incluirán en el código de React ni en la aplicación Android.
+- Los tokens web se guardan como hash SHA-256 en `auth_tokens`; no se guarda el JWT crudo.
+- La cookie web es `HttpOnly` y las escrituras exigen CSRF.
+- Android envía el Firebase ID Token; la API lo verifica con Firebase Admin SDK.
 - Las comunicaciones con el backend deberán realizarse mediante HTTPS en entornos desplegados.
 - Los errores no deberán exponer contraseñas, tokens ni información sensible.
 
@@ -501,8 +543,9 @@ El proyecto contempla la construcción e integración de los siguientes componen
 | Frontend móvil | Android Studio + Java | Aplicación Android nativa y operaciones por rol. |
 | Backend | Node.js + Express | API REST, reglas de negocio, validaciones y permisos. |
 | Base de datos | MySQL | Persistencia de usuarios de dominio y datos veterinarios. |
-| Autenticación | Firebase Authentication | Registro, login, credenciales e identidad. |
-| Verificación de identidad | Firebase Admin SDK | Validación de Firebase ID Tokens en el backend. |
+| Autenticación web | Express JWT + bcrypt | Registro, login, cookies HttpOnly, CSRF y sesiones en MySQL. |
+| Autenticación mobile | Firebase Authentication | Registro, login, credenciales e identidad mobile. |
+| Verificación de identidad | Express JWT + Firebase Admin SDK | Validación de JWT web y Firebase ID Tokens mobile. |
 | Datos complementarios | Cloud Firestore | Preferencias y notificaciones, si se implementan en el alcance final. |
 
 ### Entregables funcionales
@@ -536,7 +579,7 @@ Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no debe
 
 - **Una única fuente de datos:** web y Android consumirán la misma API y trabajarán sobre la misma base MySQL.
 - **Backend responsable de las reglas:** las validaciones de negocio, autorización y consistencia no dependerán del frontend.
-- **Separación de responsabilidades:** Firebase Auth administra identidad; MySQL administra el dominio y las fotos; Firestore se reserva para datos complementarios.
+- **Separación de responsabilidades:** Express JWT administra sesiones web; Firebase Auth administra identidad mobile; MySQL administra dominio, roles, fotos y tokens web hasheados; Firestore se reserva para datos complementarios.
 - **Interfaces por rol:** cada perfil visualizará las operaciones que tiene permitidas.
 - **Contratos consistentes:** ambos clientes utilizarán los mismos endpoints, parámetros y estructuras de respuesta.
 - **Manejo de estados:** las operaciones deberán contemplar carga, éxito, errores y resultados vacíos.
@@ -549,7 +592,9 @@ Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no debe
 
 - `database.md`: documentación del dominio relacional, tablas, atributos, relaciones y restricciones.
 - `script.sql`: script SQL para crear la base de datos y las tablas.
-- `firebase_auth.md`: documentación de Firebase Authentication, campos de identidad, registro e inicio de sesión.
+- `AUTH.md`: implementación de autenticación web JWT y mobile Firebase.
+- `firebase_auth.md`: documentación de Firebase Authentication para Android.
+- `api.md`: especificación de la API REST.
 
 Estos documentos complementan este README. Si una decisión técnica cambia, deberán actualizarse de forma consistente.
 
