@@ -180,6 +180,32 @@ async function listUsers({ role, active, search, limit = 100, offset = 0 }) {
   return rows;
 }
 
+async function listVeterinarians({ active, search } = {}) {
+  const conditions = ["role = 'veterinarian'"];
+  const values = [];
+
+  if (active !== undefined) {
+    conditions.push('active = ?');
+    values.push(active);
+  }
+
+  if (search) {
+    conditions.push('(first_name LIKE ? OR last_name LIKE ?)');
+    const term = `%${search}%`;
+    values.push(term, term);
+  }
+
+  const [rows] = await pool.execute(
+    `SELECT id, first_name, last_name, active
+       FROM users
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY last_name ASC, first_name ASC`,
+    values
+  );
+
+  return rows;
+}
+
 async function updateAdmin(id, changes) {
   const fields = [];
   const values = [];
@@ -232,6 +258,7 @@ module.exports = {
   setEmailVerified,
   updateProfile,
   listUsers,
+  listVeterinarians,
   updateAdmin,
   toPublicUser,
 };

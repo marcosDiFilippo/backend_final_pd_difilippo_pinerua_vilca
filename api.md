@@ -6,7 +6,7 @@
 **Repositorio:** `backend_final_pd_difilippo_pinerua_vilca`  
 **Versión del documento:** 1.0  
 **Fecha:** 29/11/2026  
-**Estado:** Especificación e implementación parcial. **Autenticación dual y ABM de mascotas y tratamientos implementados; turnos y pagos especificados.**  
+**Estado:** Especificación e implementación parcial. **Autenticación dual, ABM de mascotas, tratamientos y turnos, y disponibilidad implementados; pagos especificados.**  
 **Integrantes:** Marcos Di Filippo · Daniela Piñerua · Gianluca Vilca
 
 > **Regla de lectura:** este documento distingue explícitamente entre hechos verificados en el repositorio, requisitos de las consignas, decisiones adoptadas y propuestas de diseño. Todo lo marcado como “pendiente” no debe presentarse como implementado en la defensa.
@@ -50,7 +50,7 @@
 - La agenda usa **bloques de 30 minutos**, de 09:00 a 17:30, con `duration_minutes` (30–510, múltiplo de 30) y validación transaccional de solapamientos por veterinario. Los turnos cancelados no bloquean.
 - La **disponibilidad** se expone mediante un endpoint específico para que un cliente no necesite ver los turnos de otros clientes.
 - La API se organiza en capas: `routes → controllers → services → repositories`, con `domain/` para reglas puras, `validators/` para validación sintáctica y `middlewares/` para autenticación, autorización, CSRF y errores.
-- **Estado real del repositorio:** el backend contiene documentación, autenticación dual y ABM de mascotas y tratamientos implementados. Los endpoints de turnos y pagos todavía no están implementados.
+- **Estado real del repositorio:** el backend contiene documentación, autenticación dual y ABM de mascotas, tratamientos y turnos implementados, incluida la disponibilidad. Los endpoints de pagos todavía no están implementados.
 - **Objetivo académico:** que la especificación permita implementar una API demostrable y defendible, cumpliendo los requisitos de la consigna de Plataformas de Desarrollo y habilitando los flujos que la app Android necesita para la consigna de Aplicaciones Móviles.
 - **Límite importante:** `api.md` no reemplaza la app Android ni el frontend migrado. La matriz de trazabilidad marca como pendientes todos los requisitos que dependen de esos clientes.
 
@@ -77,7 +77,7 @@
 |---|---|---|
 | `backend/` como repo Git | ✅ | Remote `marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca`, rama `main` |
 | Commits del backend | ✅ 6 commits | Auth dual, fotos y ABM de mascotas |
-| Código de API | 🟡 Auth + mascotas + tratamientos | `src/auth`, `src/pets`, `src/treatments`; faltan appointments y payments |
+| Código de API | 🟡 Auth + mascotas + tratamientos + turnos | `src/auth`, `src/pets`, `src/treatments`, `src/appointments`; faltan payments |
 | `package.json` del backend | ✅ Existe | Dependencias instaladas y `package-lock.json` |
 | `.gitignore` del backend | ✅ Existe | Protege `.env`, service accounts y `node_modules` |
 | `frontend/` como repo Git | ✅ | Remote `marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca` |
@@ -102,9 +102,9 @@
 2. La web llama rutas sin `/api`; la documentación usa `/api`.
 3. `duration_minutes` existe en MySQL, pero no en los clientes.
 4. La UI ofrece las 17:30 como inicio, aunque el turno debe terminar a las 17:30.
-5. El cliente descarga todos los turnos; no existe endpoint de disponibilidad.
+5. El cliente consulta disponibilidad con `GET /veterinarians/:id/availability` y no descarga turnos de otros clientes.
 6. Los pagos parciales están modelados, pero no hay endpoint de alta.
-7. La autorización por rol y propiedad está implementada en auth, mascotas y tratamientos; falta en appointments y payments.
+7. La autorización por rol y propiedad está implementada en auth, mascotas, tratamientos y turnos; falta en payments.
 8. El admin crea usuarios web con contraseña; MySQL guarda el hash bcrypt.
 9. Existen dos esquemas SQL incompatibles; se adopta `backend/script.sql`.
 10. Firestore no tiene reglas ni colecciones definidas.
@@ -140,7 +140,7 @@
 - Multi-sucursal.
 - Almacenamiento externo de archivos (filesystem, S3, Firebase Storage). La foto se guarda en MySQL y se sirve por la API.
 - Recuperación manual de contraseñas desde la API. Firebase administra credenciales.
-- Borrado físico de usuarios, mascotas o turnos con historia. Excepción: `DELETE` de un tratamiento elimina sus sesiones y pagos en una transacción.
+- Borrado físico de usuarios o mascotas con historia. Excepciones: el `DELETE` de un tratamiento elimina sus sesiones y pagos, y el `DELETE` de un turno elimina sus pagos, en ambos casos dentro de una transacción.
 - Notificaciones push implementadas por el backend. Firestore queda para preferencias/notificaciones complementarias.
 
 ### 3.3. Restricciones del entorno de demo
@@ -289,7 +289,7 @@ La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínic
 | `updatedAt` | timestamp | Sí | UTC |
 
 **Relaciones:** N:1 con `appointments` y `users`.  
-**Ciclo de vida:** se crea y no se modifica. Se elimina solo como parte del `DELETE` transaccional de un tratamiento. Las correcciones quedan fuera de alcance.
+**Ciclo de vida:** se crea y no se modifica. Se elimina solo como parte del `DELETE` transaccional de un turno o de un tratamiento. Las correcciones quedan fuera de alcance.
 
 #### 4.3.6. `ClinicalHistory` — Historial clínico (derivado)
 
@@ -473,17 +473,21 @@ stateDiagram-v2
 | `RN-A07` | No puede haber dos turnos activos solapados del mismo veterinario. | Appointment | Intervalos `[inicio, fin)`; se excluyen cancelados. | `409 SLOT_OVERLAP` |
 | `RN-A08` | Los turnos cancelados no bloquean. | Appointment | `status <> 'cancelled'` en la consulta. | — |
 | `RN-A09` | La validación de solapamiento es transaccional. | Appointment | Bloqueo + consulta + inserción en una transacción. | `409 SLOT_OVERLAP` |
-| `RN-A10` | El cliente crea turnos `pending`; el staff puede crear `confirmed`. | Appointment | El estado inicial depende del rol. | `403 FORBIDDEN` |
-| `RN-A11` | El cliente no fija importe, estado ni veterinario ajeno. | Appointment | El servidor aplica importe base y estado. | `422 FORBIDDEN_FIELD` |
-| `RN-A12` | (P) El cliente solo reserva hoy o futuro; el staff puede registrar fechas pasadas. | Appointment | Fechas históricas para atención ya realizada. | `422 PAST_DATE_NOT_ALLOWED` |
-| `RN-A13` | (P) El dueño puede cancelar turnos `pending/confirmed` antes del inicio. | Appointment | Pasado el inicio, solo staff. | `409 CANCELLATION_NOT_ALLOWED` |
+| `RN-A10` | El cliente crea turnos `pending`; recepción, admin y veterinario crean `confirmed`. | Appointment | El estado inicial depende del rol. | `403 FORBIDDEN` |
+| `RN-A11` | El cliente no fija importe, estado, notas ni tratamiento. | Appointment | El servidor aplica importe base y estado. | `422 FORBIDDEN_FIELD` |
+| `RN-A12` | El cliente solo reserva hoy o futuro; recepción, admin y veterinario pueden registrar fechas pasadas. | Appointment | Fechas históricas para atención ya realizada. | `422 PAST_DATE_NOT_ALLOWED` |
+| `RN-A13` | El dueño puede cancelar turnos `pending/confirmed` antes del inicio. | Appointment | Pasado el inicio, solo recepción, admin o veterinario. | `409 CANCELLATION_NOT_ALLOWED` |
 | `RN-A14` | `completed` y `cancelled` no se reprograman. | Appointment | Solo `pending/confirmed` admiten cambios de fecha/hora. | `409 INVALID_STATE_TRANSITION` |
 | `RN-A15` | (P) No se cancela un turno con pagos registrados. | Appointment, Payment | Requiere un proceso de devolución fuera de alcance. | `409 APPOINTMENT_HAS_PAYMENTS` |
 | `RN-A16` | Si un turno tiene `treatmentId`, debe coincidir con la mascota y el veterinario del tratamiento. | Appointment, Treatment | Validación de dominio. | `422 TREATMENT_MISMATCH` |
 | `RN-A17` | Un turno de sesión no puede superar `totalSessions` del tratamiento. | Treatment, Appointment | Conteo de sesiones no canceladas. | `409 TREATMENT_SESSIONS_EXCEEDED` |
-| `RN-A18` | Al completar la última sesión, el tratamiento pasa a `completed`. | Treatment, Appointment | Transacción al cambiar estado. | — |
+| `RN-A18` | Completar una sesión no modifica automáticamente el estado del tratamiento. El cierre del tratamiento es una funcionalidad separada. | Treatment, Appointment | Sin automatización en esta versión. | - |
 | `RN-A19` | Un turno cancelado no cuenta como sesión ocupada. | Appointment, Treatment | Se excluye del conteo. | — |
-| `RN-A20` | El importe base de una consulta se centraliza en configuración. | Appointment | `DEFAULT_CONSULTATION_AMOUNT`, default 10000. | — |
+| `RN-A20` | El importe base de una consulta se centraliza en configuración. | Appointment | `DEFAULT_CONSULTATION_AMOUNT`, default 10000. | - |
+| `RN-A21` | `PUT` reemplaza todo el turno; `PATCH` modifica parcialmente. | Appointment | PUT solo para recepción/admin; PATCH para los cuatro roles con campos restringidos. | `422 VALIDATION_ERROR` |
+| `RN-A22` | `DELETE` elimina físicamente el turno y sus pagos en una transacción. | Appointment, Payment | Borrado en orden: pagos y turno. | - |
+| `RN-A23` | Veterinario, recepción y admin pueden enviar `notes`; el cliente no. | Appointment, User | Validación por rol. | `422 FORBIDDEN_FIELD` |
+| `RN-A24` | El cliente no puede reservar horarios pasados; staff y veterinario sí, con estado `confirmed`. | Appointment | Validación con hora de la clínica. | `422 PAST_DATE_NOT_ALLOWED` |
 
 ### 5.4. Tratamientos
 
@@ -512,7 +516,7 @@ stateDiagram-v2
 | `RN-PY07` | (P) No se registran pagos sobre turnos cancelados. | Payment, Appointment | Coherencia financiera. | `409 APPOINTMENT_CANCELLED` |
 | `RN-PY08` | Un turno puede tener varios pagos parciales. | Payment | 1:N. | — |
 | `RN-PY09` | El saldo es `amount - SUM(payments.amount)`. | Appointment, Payment | Cálculo en SQL. | — |
-| `RN-PY10` | No se modifican pagos en esta versión. Se eliminan solo al borrar un tratamiento. | Payment | Excepción del `DELETE` de tratamiento. | `405 METHOD_NOT_ALLOWED` |
+| `RN-PY10` | No se modifican pagos en esta versión. Se eliminan solo al borrar un turno o un tratamiento. | Payment | Excepciones de los `DELETE` de turno y tratamiento. | `405 METHOD_NOT_ALLOWED` |
 
 ### 5.6. Historial clínico
 
@@ -669,11 +673,9 @@ sequenceDiagram
 2. Abre el detalle (`GET /appointments/:id`).
 3. Envía `PATCH /appointments/:id` con `status: "completed"` y `notes`.
 4. La API valida ownership, estado y notas.
-5. Si el turno tiene `treatmentId`, cuenta sesiones completadas.
-6. Si completó el total, actualiza el tratamiento a `completed` en la misma transacción.
-7. Devuelve el turno actualizado.
+5. Devuelve el turno actualizado.
 **Excepciones:** turno ajeno (`403`); estado inválido (`409`); notas faltantes (`422`).  
-**Postcondiciones:** turno en historial; tratamiento posiblemente completado.  
+**Postcondiciones:** turno en historial. El tratamiento no se cierra automáticamente.  
 **Endpoints:** `PATCH /api/appointments/:id`.
 
 ### 6.6. `CU-08` — Creación de tratamiento
@@ -1268,7 +1270,9 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | `GET /appointments` | 🟡 propios | 🟡 asignados | 👁 todos | 👁 todos |
 | `POST /appointments` | 🟡 propio, pending | 🟡 solo sesiones propias | ✅ | ✅ |
 | `GET /appointments/:id` | 🟡 propio | 🟡 asignado | 👁 | 👁 |
+| `PUT /appointments/:id` | ❌ | ❌ | ✅ | ✅ |
 | `PATCH /appointments/:id` | 🟡 cancelar propio | 🟡 propio | ✅ | ✅ |
+| `DELETE /appointments/:id` | ❌ | 🟡 propio | ✅ | ✅ |
 | `GET /treatments` | 🟡 propios | 🟡 propios | 👁 todos | 👁 todos |
 | `POST /treatments` | ❌ | 🟡 propios | ✅ | ✅ |
 | `GET /treatments/:id` | 🟡 propio | 🟡 responsable | 👁 | 👁 |
@@ -1279,7 +1283,7 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | `GET /payments/:id` | 🟡 propio | ❌ | 👁 | 👁 |
 | `GET /reports/summary` | ❌ | ❌ | ❌ | ✅ |
 
-**Matices de la matriz:** en turnos, `admin` y `receptionist` no marcan un turno como `completed` ni editan notas clínicas (eso es del veterinario); el veterinario no reprograma turnos ni cambia importes (eso es administrativo); el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio. En tratamientos, en cambio, `receptionist` y `admin` tienen ABM completo y el veterinario solo opera los propios.
+**Matices de la matriz:** en turnos, `admin` y `receptionist` no marcan un turno como `completed` (eso es del veterinario asignado), pero sí pueden enviar `notes`, reprogramar y cambiar importes; el veterinario no reprograma turnos ni cambia importes (eso es administrativo); el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio. En tratamientos, `receptionist` y `admin` tienen ABM completo y el veterinario solo opera los propios.
 
 ### 9.7. Reglas de ownership
 
@@ -1288,6 +1292,8 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | Pet | `pet.ownerId === req.user.id` para client |
 | Appointment (lectura) | `appointment.pet.ownerId === user.id` (client) o `appointment.veterinarianId === user.id` (vet) |
 | Appointment (escritura clínica) | `appointment.veterinarianId === user.id` para vet |
+| Appointment (escritura administrativa) | `receptionist` y `admin` sin restricción |
+| Appointment (DELETE) | `appointment.veterinarianId === user.id` para vet; `receptionist` y `admin` sin restricción |
 | Treatment (lectura/ABM) | `treatment.veterinarianId === user.id` para vet; `treatment.pet.ownerId === user.id` para client; `receptionist` y `admin` sin restricción |
 | Payment (lectura client) | `payment.appointment.pet.ownerId === user.id` |
 | History | `pet.ownerId === user.id` o rol vet/admin |
@@ -1912,6 +1918,8 @@ Debe enviarse al menos un campo.
 
 ### 10.3. Veterinarios y disponibilidad
 
+> **Estado:** implementado en `src/services/veterinarians.service.js`, `src/services/availability.service.js` y `src/routes/veterinarians.routes.js`.
+
 #### 10.3.1. Listar veterinarios
 
 **Método HTTP:** `GET`  
@@ -2016,7 +2024,7 @@ Debe enviarse al menos un campo.
 }
 ```
 
-**Errores:** `400 INVALID_PATH_PARAM`, `401`, `403`, `404 VETERINARIAN_NOT_FOUND`, `422 INVALID_DATE`/`PAST_DATE_NOT_ALLOWED`/`INVALID_DURATION`, `500`.
+**Errores:** `401`, `403`, `404 VETERINARIAN_NOT_FOUND`, `422 VALIDATION_ERROR`/`PAST_DATE_NOT_ALLOWED`/`INVALID_DURATION`, `500`.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` de intervalos no cancelados.  
@@ -2525,6 +2533,8 @@ Content-Disposition: inline; filename="pet-3.jpg"
 
 ### 10.5. Turnos y agenda
 
+> **Estado:** implementado en `src/routes`, `src/controllers`, `src/services`, `src/repositories`, `src/validators` y `src/domain/rules`.
+
 #### 10.5.1. Listar turnos
 
 **Método HTTP:** `GET`  
@@ -2609,7 +2619,7 @@ Content-Disposition: inline; filename="pet-3.jpg"
 
 **Método HTTP:** `POST`  
 **Endpoint:** `/api/appointments`  
-**Descripción:** crea un turno. El cliente lo solicita en estado `pending`; recepción/admin pueden crearlo `confirmed`; el veterinario puede crear **sesiones de sus propios tratamientos**.
+**Descripción:** crea un turno. El cliente lo solicita en estado `pending`; recepción/admin y veterinario lo crean `confirmed`. Recepción/admin pueden crear turnos regulares o sesiones; el veterinario solo crea **sesiones de sus propios tratamientos**.
 
 **Autenticación:** requerida.  
 **Autorización:** `client` (mascota propia), `veterinarian` (solo sesiones de tratamientos propios), `receptionist`, `admin`.
@@ -2640,18 +2650,18 @@ Content-Disposition: inline; filename="pet-3.jpg"
 | `petId` | entero | Sí | Mascota activa y en alcance |
 | `veterinarianId` | entero | Sí | Usuario `veterinarian` activo |
 | `treatmentId` | entero/null | No | Si existe, debe coincidir con mascota y veterinario |
-| `appointmentDate` | date | Sí | Cliente: hoy/futuro; staff: cualquier fecha |
+| `appointmentDate` | date | Sí | Cliente: hoy/futuro; staff/vet: cualquier fecha |
 | `appointmentTime` | time | Sí | `HH:00` o `HH:30` |
 | `durationMinutes` | entero | No | Default 30; 30–510; múltiplo de 30 |
 | `reason` | string | Sí | 1–255 |
 | `amount` | decimal | Staff: opcional; client: prohibido | ≥ 0; default configuración |
 | `notes` | string/null | Vet/staff: opcional; client: prohibido | ≤ 2000 |
-| `status` | enum | Staff: opcional; client: prohibido | `pending`/`confirmed` al crear |
+| `status` | enum | Client: prohibido | Cliente crea `pending`; staff/vet crean `confirmed` |
 
 **Reglas por rol:**
-- **Client:** `petId` debe ser propio y activo; `status` se fuerza a `pending`; `amount` se fuerza al importe base; `notes`, `amount` y `status` en el body producen `422 FORBIDDEN_FIELD`; fecha no pasada.
-- **Veterinarian:** `veterinarianId` debe ser él mismo; debe enviar `treatmentId` de un tratamiento propio y activo; no crea turnos regulares (para eso está recepción/admin); puede crear `pending`/`confirmed`; fechas pasadas permitidas para registros históricos; `amount` opcional.
-- **Receptionist/Admin:** cualquier mascota/cliente/veterinario; `status` default `confirmed`; fechas pasadas permitidas; `amount` opcional.
+- **Client:** `petId` debe ser propio y activo; `status` se fuerza a `pending`; `amount` se fuerza al importe base; `notes`, `amount`, `status` y `treatmentId` en el body producen `422 FORBIDDEN_FIELD`; fecha y hora no pasadas.
+- **Veterinarian:** `veterinarianId` debe ser él mismo; debe enviar `treatmentId` de un tratamiento propio y activo; no crea turnos regulares (para eso está recepción/admin); el turno se crea `confirmed`; fechas pasadas permitidas para registros históricos; `amount` y `notes` opcionales.
+- **Receptionist/Admin:** cualquier mascota/cliente/veterinario; `treatmentId` opcional para crear sesiones; el turno se crea `confirmed`; fechas pasadas permitidas; `amount` y `notes` opcionales.
 
 **Validaciones:**
 - Todas las de §5.3.
@@ -2673,8 +2683,8 @@ Content-Disposition: inline; filename="pet-3.jpg"
     WHERE veterinarian_id = ?
       AND appointment_date = ?
       AND status <> 'cancelled'
-      AND appointment_time < :newEnd
-      AND ADDTIME(appointment_time, SEC_TO_TIME(duration_minutes * 60)) > :newStart
+      AND TIME_TO_SEC(appointment_time) < ?
+      AND TIME_TO_SEC(appointment_time) + duration_minutes * 60 > ?
     FOR UPDATE;
    ```
 7. Si hay filas, `ROLLBACK` y `409 SLOT_OVERLAP`.
@@ -2689,20 +2699,20 @@ Content-Disposition: inline; filename="pet-3.jpg"
 
 | Código | code | Cuándo |
 |---|---|---|
-| `400` | `INVALID_PATH_PARAM` / `INVALID_JSON` | ID/JSON inválido |
+| `400` | `INVALID_JSON` | JSON inválido |
 | `401` | `UNAUTHORIZED` | Sin token |
 | `403` | `FORBIDDEN` | Rol no permitido |
-| `404` | `PET_NOT_FOUND` / `VETERINARIAN_NOT_FOUND` / `TREATMENT_NOT_FOUND` | Recurso inexistente o fuera de alcance |
+| `404` | `PET_NOT_FOUND` / `TREATMENT_NOT_FOUND` | Recurso inexistente o fuera de alcance |
 | `409` | `SLOT_OVERLAP` | Horario ocupado |
 | `409` | `TREATMENT_SESSIONS_EXCEEDED` | Se superó el total de sesiones |
-| `422` | `INVALID_DURATION` / `OUT_OF_SCHEDULE` / `PAST_DATE_NOT_ALLOWED` / `TREATMENT_MISMATCH` | Regla de dominio |
-| `422` | `FORBIDDEN_FIELD` | Cliente envía estado/importe/notas |
+| `409` | `TREATMENT_NOT_ACTIVE` | El tratamiento no está activo |
+| `422` | `INVALID_TIME` / `INVALID_DURATION` / `OUT_OF_SCHEDULE` / `PAST_DATE_NOT_ALLOWED` / `TREATMENT_MISMATCH` / `TREATMENT_REQUIRED` / `INACTIVE_PET` / `INVALID_VETERINARIAN` | Regla de dominio |
+| `422` | `FORBIDDEN_FIELD` | Cliente envía estado/importe/notas/tratamiento |
 | `500` | `INTERNAL_ERROR` | Error inesperado |
-| `503` | `SERVICE_UNAVAILABLE` | DB/Firebase caído |
 
 **Efectos:** crea `Appointment`; si es sesión, incrementa las sesiones ocupadas del tratamiento.  
 **Persistencia:** `INSERT appointments`; bloqueo y consulta en la misma transacción; índice de agenda.  
-**Consideraciones:** la validación de disponibilidad es transaccional. Si dos requests compiten, una gana y la otra recibe `409`. El bloqueo del usuario veterinario serializa la agenda y evita la carrera incluso sin filas previas.
+**Consideraciones:** la validación de disponibilidad es transaccional. Si dos requests compiten, una gana y la otra recibe `409`. El bloqueo del usuario veterinario serializa la agenda y evita la carrera incluso sin filas previas. Completar sesiones no cierra automáticamente el tratamiento.
 
 ---
 
@@ -2755,7 +2765,7 @@ Content-Disposition: inline; filename="pet-3.jpg"
 }
 ```
 
-**Errores:** `400`, `401`, `403`, `404`, `500`.
+**Errores:** `401`, `403`, `404 APPOINTMENT_NOT_FOUND`, `422 VALIDATION_ERROR`, `500`.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` del turno + `SELECT` de pagos; saldo en SQL.  
@@ -2799,7 +2809,7 @@ Content-Disposition: inline; filename="pet-3.jpg"
 | `durationMinutes` | entero | No | 30–510, múltiplo de 30 |
 | `veterinarianId` | entero | No | Veterinario activo |
 | `reason` | string | No | 1–255 |
-| `notes` | string/null | No | Solo veterinario asignado |
+| `notes` | string/null | No | Vet/recepción/admin; cliente no |
 | `amount` | decimal | No | Solo receptionist/admin; ≥ 0; no menor a lo ya pagado |
 
 Debe enviarse al menos un campo.
@@ -2807,28 +2817,31 @@ Debe enviarse al menos un campo.
 **Reglas por rol:**
 - **Client:** solo `status: "cancelled"` sobre un turno propio `pending/confirmed` y antes del inicio. Cualquier otro campo → `422 FORBIDDEN_FIELD`.
 - **Veterinarian:** solo sus turnos. Puede confirmar, completar (con `notes` no vacío), cancelar, cambiar motivo y notas. **No** reprograma ni cambia veterinario, duración o importe (eso lo hace recepción/admin).
-- **Receptionist:** cualquier turno. Puede confirmar, cancelar, reprogramar, cambiar veterinario/motivo/importe. No puede marcar `completed` ni editar notas clínicas.
+- **Receptionist:** cualquier turno. Puede confirmar, cancelar, reprogramar, cambiar veterinario/motivo/importe y enviar `notes`. No puede marcar `completed`.
 - **Admin:** igual que recepción; no reemplaza al veterinario en el cierre clínico.
 
 **Validaciones:**
 - Transición permitida (§4.5).
 - Si se reprograma o cambia veterinario, revalidar solapamiento excluyendo el turno actual (`id <> ?`).
-- Si se cambia `amount`, no puede ser menor a `SUM(payments.amount)`.
+- Si se cambia `amount`, no puede ser menor a `SUM(payments.amount)` → `409 AMOUNT_BELOW_PAID`.
 - Si se cancela y hay pagos, `409 APPOINTMENT_HAS_PAYMENTS`.
-- Si se completa, `notes` no vacío para veterinario.
-- Si el turno tiene tratamiento, validar mascota/veterinario y sesiones.
-- Si se completa la última sesión, actualizar tratamiento a `completed`.
+- Si el cliente cancela después del inicio, `409 CANCELLATION_NOT_ALLOWED`.
+- Si se completa, `notes` no vacío para veterinario → `422 NOTES_REQUIRED`.
+- Si el turno tiene tratamiento, el veterinario no se puede reasignar.
+- Completar una sesión **no** actualiza automáticamente el tratamiento.
 
 **Flujo:**
 1. Buscar turno con mascota, dueño y veterinario.
 2. Autorizar según rol y estado.
 3. Validar campos y transición.
 4. `BEGIN`.
-5. Si cambia fecha/hora/veterinario/duración, bloquear veterinario y revalidar solapamiento.
-6. `UPDATE appointments`.
-7. Si `status='completed'` y `treatmentId`, contar sesiones completadas y actualizar tratamiento si corresponde.
-8. `COMMIT`.
-9. Devolver DTO.
+5. Bloquear veterinario(s) involucrado(s).
+6. Bloquear el turno y revalidar estado.
+7. Si cambia fecha/hora/veterinario/duración, revalidar solapamiento.
+8. Validar pagos e importe cuando corresponde.
+9. `UPDATE appointments`.
+10. `COMMIT`.
+11. Devolver DTO.
 
 **Respuesta exitosa:** `200 OK` con el turno actualizado.
 
@@ -2836,20 +2849,161 @@ Debe enviarse al menos un campo.
 
 | Código | code | Cuándo |
 |---|---|---|
-| `400` | `INVALID_PATH_PARAM` / `INVALID_JSON` | Entrada malformada |
+| `400` | `INVALID_JSON` | Entrada malformada |
 | `401` | `UNAUTHORIZED` | Sin token |
 | `403` | `FORBIDDEN` | Turno ajeno o rol sin permiso |
-| `404` | `NOT_FOUND` | Turno inexistente |
+| `404` | `APPOINTMENT_NOT_FOUND` | Turno inexistente o fuera de alcance |
 | `409` | `SLOT_OVERLAP` | Nueva franja ocupada |
 | `409` | `INVALID_STATE_TRANSITION` | Transición no permitida |
 | `409` | `APPOINTMENT_HAS_PAYMENTS` | Cancelación con pagos |
+| `409` | `CANCELLATION_NOT_ALLOWED` | Cliente intenta cancelar un turno ya iniciado |
+| `409` | `AMOUNT_BELOW_PAID` | El nuevo importe es menor a lo pagado |
 | `409` | `TREATMENT_SESSIONS_EXCEEDED` | Sesiones excedidas |
 | `422` | `VALIDATION_ERROR` / `FORBIDDEN_FIELD` | Datos inválidos o campo no permitido |
+| `422` | `NOTES_REQUIRED` | El veterinario completa sin notas |
 | `500` | `INTERNAL_ERROR` | Error inesperado |
 
-**Efectos:** modifica `Appointment`; puede completar `Treatment`; puede cancelar una sesión.  
-**Persistencia:** `UPDATE appointments` + `UPDATE treatments` en la misma transacción cuando corresponde; revalidación de solapamiento.  
-**Consideraciones:** no se permite `DELETE`; cancelar es un cambio de estado. Los turnos `completed/cancelled` no se reprograman.
+**Efectos:** modifica `Appointment`; puede cancelar una sesión.  
+**Persistencia:** `UPDATE appointments` en una transacción con revalidación de solapamiento y pagos.  
+**Consideraciones:** `completed` y `cancelled` son terminales. El cierre del tratamiento no es automático. Para eliminar físicamente el turno se usa `DELETE /api/appointments/:id`.
+
+---
+
+#### 10.5.5. Reemplazar turno
+
+**Método HTTP:** `PUT`  
+**Endpoint:** `/api/appointments/:id`  
+**Descripción:** reemplaza todos los datos administrativos del turno.
+
+**Autenticación:** requerida.  
+**Autorización:** `receptionist` y `admin`.
+
+**Parámetros de ruta:** `id` entero > 0.  
+**Query parameters:** ninguno.  
+**Headers:** `Authorization`, `Content-Type`, `Accept`.
+
+**Request Body:**
+
+```json
+{
+  "petId": 3,
+  "veterinarianId": 2,
+  "treatmentId": null,
+  "appointmentDate": "2026-12-03",
+  "appointmentTime": "10:00",
+  "durationMinutes": 60,
+  "reason": "Control y vacunación",
+  "amount": 12000,
+  "notes": "Paciente estable.",
+  "status": "confirmed"
+}
+```
+
+| Campo | Tipo | Obligatorio | Reglas |
+|---|---|---|---|
+| `petId` | entero | Sí | Mascota activa |
+| `veterinarianId` | entero | Sí | Veterinario activo |
+| `treatmentId` | entero/null | Sí | Puede ser `null`; si existe, debe coincidir con mascota y veterinario |
+| `appointmentDate` | date | Sí | Cualquier fecha válida |
+| `appointmentTime` | time | Sí | `HH:00` o `HH:30` |
+| `durationMinutes` | entero | Sí | 30–510, múltiplo de 30 |
+| `reason` | string | Sí | 1–255 |
+| `amount` | decimal | Sí | ≥ 0; no menor a lo pagado |
+| `notes` | string/null | Sí | ≤ 2000; puede ser `null` |
+| `status` | enum | Sí | `pending`, `confirmed` o `cancelled` |
+
+**Reglas:**
+
+- Solo recepción/admin.
+- El turno actual debe estar `pending` o `confirmed`; `completed` y `cancelled` son terminales.
+- La transición de estado debe ser válida; `completed` no se acepta con `PUT`.
+- Si se indica un tratamiento, debe estar activo y coincidir con mascota y veterinario.
+- Si se asigna un tratamiento nuevo, no se puede superar `totalSessions`.
+- Si cambia fecha, hora, duración o veterinario, se revalida el solapamiento excluyendo el turno actual.
+- Si se cancela, no puede tener pagos.
+- `amount` no puede ser menor a `SUM(payments.amount)`.
+
+**Flujo:**
+1. Verificar rol y existencia del turno.
+2. Validar estado actual y transición.
+3. Validar mascota, veterinario y tratamiento.
+4. Validar fecha, hora, duración y agenda.
+5. `BEGIN`.
+6. Bloquear veterinario(s) involucrado(s).
+7. Bloquear el turno y revalidar estado.
+8. Validar sesiones del tratamiento si cambia.
+9. Validar pagos e importe.
+10. Revalidar solapamiento.
+11. `UPDATE appointments`.
+12. `COMMIT`.
+13. Devolver detalle.
+
+**Respuesta exitosa:** `200 OK` con el turno actualizado.
+
+**Errores:** `401`, `403`, `404 APPOINTMENT_NOT_FOUND`/`PET_NOT_FOUND`/`TREATMENT_NOT_FOUND`, `409 SLOT_OVERLAP`/`INVALID_STATE_TRANSITION`/`APPOINTMENT_HAS_PAYMENTS`/`AMOUNT_BELOW_PAID`/`TREATMENT_SESSIONS_EXCEEDED`/`TREATMENT_NOT_ACTIVE`, `422 VALIDATION_ERROR`/`INVALID_TIME`/`INVALID_DURATION`/`OUT_OF_SCHEDULE`/`TREATMENT_MISMATCH`/`INVALID_VETERINARIAN`/`INACTIVE_PET`, `500`.
+
+**Efectos:** reemplaza los datos del turno. No elimina pagos.  
+**Persistencia:** `UPDATE appointments` dentro de una transacción.  
+**Consideraciones:** `PUT` es administrativo. El veterinario y el cliente usan `PATCH`.
+
+---
+
+#### 10.5.6. Eliminar turno
+
+**Método HTTP:** `DELETE`  
+**Endpoint:** `/api/appointments/:id`  
+**Descripción:** elimina físicamente el turno y todos sus pagos asociados.
+
+**Autenticación:** requerida.  
+**Autorización:** veterinario asignado; `receptionist` y `admin` todos.
+
+**Parámetros de ruta:** `id` entero > 0.  
+**Query parameters:** ninguno.  
+**Headers:** `Authorization`, `Accept`.
+
+**Request Body:** no aplica.
+
+**Validaciones:**
+- Turno existente.
+- Veterinario asignado, recepción o admin.
+- No se permite un borrado parcial.
+
+**Flujo:**
+1. Verificar autenticación y alcance.
+2. `BEGIN`.
+3. `SELECT id, veterinarian_id FROM appointments WHERE id = ? FOR UPDATE`.
+4. Si no existe: `ROLLBACK` y `404`.
+5. Eliminar pagos del turno.
+6. Eliminar el turno.
+7. `COMMIT`.
+8. Responder `204`.
+
+**SQL de la transacción:**
+
+```sql
+START TRANSACTION;
+
+SELECT id, veterinarian_id
+FROM appointments
+WHERE id = ?
+FOR UPDATE;
+
+DELETE FROM payments
+WHERE appointment_id = ?;
+
+DELETE FROM appointments
+WHERE id = ?;
+
+COMMIT;
+```
+
+**Respuesta exitosa:** `204 No Content`.
+
+**Errores:** `401`, `403`, `404 APPOINTMENT_NOT_FOUND`, `422 VALIDATION_ERROR`, `500`.
+
+**Efectos:** elimina físicamente el turno y sus pagos. No modifica el estado del tratamiento.  
+**Persistencia:** borrado en cascada manual dentro de una transacción.  
+**Consideraciones:** es una operación destructiva; el frontend debe pedir confirmación. Si el turno era una sesión, el tratamiento conserva su estado actual y no se cierra automáticamente.
 
 ---
 
@@ -3585,8 +3739,11 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `409` | `INVALID_STATE_TRANSITION` | El cambio de estado no está permitido. | Transición inválida |
 | `409` | `APPOINTMENT_HAS_PAYMENTS` | No se puede cancelar un turno con pagos. | Pagos existentes |
 | `409` | `APPOINTMENT_CANCELLED` | El turno está cancelado. | Pago/cambio sobre cancelado |
+| `409` | `CANCELLATION_NOT_ALLOWED` | El cliente no puede cancelar un turno ya iniciado. | Cancelación tardía |
+| `409` | `AMOUNT_BELOW_PAID` | El importe no puede ser menor a lo ya pagado. | PATCH/PUT appointment |
 | `409` | `PAYMENT_EXCEEDS_BALANCE` | El pago supera el saldo del turno. | Suma > amount |
 | `409` | `TREATMENT_SESSIONS_EXCEEDED` | Se superó el total de sesiones. | Sesiones > total |
+| `409` | `TREATMENT_NOT_ACTIVE` | El tratamiento no está activo. | Sesión sobre tratamiento cerrado |
 | `409` | `TOTAL_SESSIONS_TOO_LOW` | El total no puede ser menor a las sesiones ya agendadas. | PUT treatment |
 | `409` | `LAST_ADMIN` | No se puede desactivar al último administrador. | Regla de integridad |
 | `409` | `SELF_ROLE_CHANGE` | No podés cambiar tu propio rol. | Admin |
@@ -3606,7 +3763,10 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `422` | `INVALID_TOTAL_SESSIONS` | El total de sesiones debe ser mayor que cero. | Treatment |
 | `422` | `INVALID_OWNER` | El dueño debe ser un cliente activo. | Pet |
 | `422` | `INVALID_VETERINARIAN` | El veterinario debe estar activo. | Appointment, Treatment |
+| `422` | `TREATMENT_REQUIRED` | El veterinario debe indicar un tratamiento propio. | POST appointment |
 | `422` | `TREATMENT_MISMATCH` | El tratamiento no corresponde a la mascota/veterinario. | Sesión |
+| `422` | `NOTES_REQUIRED` | El veterinario debe registrar notas para completar. | PATCH appointment |
+| `422` | `INACTIVE_PET` | La mascota está inactiva. | POST/PUT appointment |
 | `422` | `INVALID_BIRTH_DATE` | La fecha de nacimiento no puede ser futura. | Pet |
 | `422` | `INVALID_WEIGHT` | El peso debe ser mayor que cero. | Pet |
 | `422` | `INVALID_IMAGE` | La imagen no es válida o está corrupta. | Magic bytes/dimensiones |
@@ -3876,8 +4036,8 @@ SELECT id
  WHERE veterinarian_id = :veterinarianId
    AND appointment_date = :date
    AND status <> 'cancelled'
-   AND appointment_time < :newEnd
-   AND ADDTIME(appointment_time, SEC_TO_TIME(duration_minutes * 60)) > :newStart
+   AND TIME_TO_SEC(appointment_time) < :newEndSeconds
+   AND TIME_TO_SEC(appointment_time) + duration_minutes * 60 > :newStartSeconds
  FOR UPDATE;
 
 -- Si hay filas: ROLLBACK -> 409 SLOT_OVERLAP
@@ -3919,7 +4079,7 @@ COMMIT;
 
 El orden respeta las FKs: pagos, turnos y tratamiento.
 
-#### 12.4.4. Cierre de sesión y tratamiento
+#### 12.4.4. Cierre de sesión
 
 ```sql
 START TRANSACTION;
@@ -3928,18 +4088,10 @@ UPDATE appointments
    SET status = 'completed', notes = :notes
  WHERE id = :appointmentId;
 
-SELECT COUNT(*) AS completed
-  FROM appointments
- WHERE treatment_id = :treatmentId
-   AND status = 'completed';
-
--- Si completed >= total_sessions:
-UPDATE treatments
-   SET status = 'completed'
- WHERE id = :treatmentId;
-
 COMMIT;
 ```
+
+Completar una sesión **no** modifica automáticamente el estado del tratamiento. El cierre del tratamiento será una funcionalidad separada.
 
 #### 12.4.5. Pago
 
@@ -4000,6 +4152,27 @@ SET photo_data = NULL,
 WHERE id = ?;
 ```
 
+#### 12.4.8. Eliminación de turno
+
+```sql
+START TRANSACTION;
+
+SELECT id, veterinarian_id
+  FROM appointments
+ WHERE id = :appointmentId
+ FOR UPDATE;
+
+DELETE FROM payments
+ WHERE appointment_id = :appointmentId;
+
+DELETE FROM appointments
+ WHERE id = :appointmentId;
+
+COMMIT;
+```
+
+El orden respeta la FK de `payments` hacia `appointments`. No se modifica el tratamiento asociado.
+
 ### 12.5. Algoritmo de disponibilidad
 
 ```text
@@ -4017,7 +4190,8 @@ Entrada: veterinarianId, date, durationMinutes
 5. Para start desde 09:00 hasta (17:30 - durationMinutes), paso 30:
      si [start, start + duration) no se superpone con ningún ocupado:
         agregar start a slots.
-6. Devolver slots y busy (solo horas).
+6. Para clientes, excluir fechas pasadas y los inicios de hoy que ya pasaron.
+7. Devolver slots y busy (solo horas).
 ```
 
 **Complejidad:** O(n) por fecha, con n turnos del veterinario. El índice de agenda hace la consulta eficiente.
@@ -4212,9 +4386,18 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 | Appointments | Solapamiento parcial (09:00 60 min vs 09:30) | `409 SLOT_OVERLAP` |
 | Appointments | Dos POST concurrentes al mismo slot | Uno `201`, otro `409` |
 | Appointments | Cancelado no bloquea | Se puede reservar el mismo horario |
-| Appointments | Cliente envía amount/status | `422 FORBIDDEN_FIELD` |
-| Appointments | Vet completa sin notas | `422 VALIDATION_ERROR` |
-| Appointments | Completar última sesión | Tratamiento `completed` |
+| Appointments | Cliente envía amount/status/notes | `422 FORBIDDEN_FIELD` |
+| Appointments | Staff envía notes | `201`/`200` con notas guardadas |
+| Appointments | Vet completa sin notas | `422 NOTES_REQUIRED` |
+| Appointments | Vet completa con notas | `200`, estado `completed` |
+| Appointments | Recepción intenta completar | `422 FORBIDDEN_FIELD` |
+| Appointments | Cliente cancela antes del inicio | `200`, estado `cancelled` |
+| Appointments | Cliente cancela después del inicio | `409 CANCELLATION_NOT_ALLOWED` |
+| Appointments | Cancelar con pagos | `409 APPOINTMENT_HAS_PAYMENTS` |
+| Appointments | Bajar importe bajo lo pagado | `409 AMOUNT_BELOW_PAID` |
+| Appointments | `PUT` completo | `200`, datos reemplazados |
+| Appointments | `DELETE` con pagos | `204`, pagos y turno eliminados |
+| Appointments | Completar sesión | El tratamiento no cambia de estado |
 | Treatments | Crear con total 0 | `422 INVALID_TOTAL_SESSIONS` |
 | Treatments | Bajar total por debajo de sesiones | `409 TOTAL_SESSIONS_TOO_LOW` |
 | Treatments | `PUT` completo | `200`; datos y estado actualizados |
@@ -4466,11 +4649,11 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 
 | Parcial | Requisito de la consigna | Sección de api.md | Funcionalidad / componente | Estado | Evidencia |
 |---|---|---|---|---|---|
-| PD | Crear una API consumible por la app del TP | §7, §10 | API Express con endpoints para todos los recursos | 🟡 Auth inicial implementada | `src/`; faltan endpoints de negocio |
-| PD | Mínimo dos tipos de usuarios | §4.2, §9.6 | 4 roles y matriz de permisos | 🟡 Parcialmente cumplido | Roles en DB/docs; API sin código |
-| PD | Seguridad de endpoints restringidos con access token | §9 | Firebase ID Token + Admin SDK + roles | 🟡 Parcialmente cumplido (especificado) | §9; sin middleware implementado |
+| PD | Crear una API consumible por la app del TP | §7, §10 | API Express con endpoints para todos los recursos | 🟡 Implementada salvo pagos | `src/`; auth, mascotas, tratamientos, turnos y disponibilidad; falta payments |
+| PD | Mínimo dos tipos de usuarios | §4.2, §9.6 | 4 roles y matriz de permisos | ✅ Implementado | Roles y ownership en auth, mascotas, tratamientos y turnos |
+| PD | Seguridad de endpoints restringidos con access token | §9 | JWT web + Firebase ID Token + roles | ✅ Implementado | Middlewares de auth, CSRF y autorización |
 | PD | Datos del frontend gestionados por la API | §8, §10, §16.6 | Contratos y migración de la web | ❌ Pendiente | Web en mocks (`VITE_API_READY=false`) |
-| PD | Separación frontend/backend | §7, §16 | Tres repos: web, API, Android | 🟡 Parcialmente cumplido | Repos creados; `frontend/` vacío y backend solo docs |
+| PD | Separación frontend/backend | §7, §16 | Tres repos: web, API, Android | 🟡 Parcialmente cumplido | Backend implementado; `frontend/` vacío |
 | PD | Frontend de cursada funcionando y mejorado | §16.6 | Web React existente | 🟡 Parcialmente cumplido | Web funciona en mocks; no contra API |
 | PD | Documento con nombre del proyecto y grupo | §19 | Documento de entrega | ❌ Pendiente | No existe en el repo |
 | PD | Carpetas `frontend/` y `backend/` o URLs | §7.4, §19 | Repos GitHub | 🟡 Parcialmente cumplido | URLs existen; contenido incompleto |
@@ -4515,7 +4698,7 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 
 | Riesgo | Impacto | Acción |
 |---|---|---|
-| La API solo tiene autenticación | Alto: faltan endpoints de negocio | Implementar mascotas, turnos, tratamientos y pagos |
+| La API todavía no tiene pagos | Medio: falta un módulo de negocio | Implementar pagos y reportes |
 | No hay app Android | Alto: AM no cumple el mínimo | Crear repo y app |
 | Repos nuevos solo con commits de Marcos | Alto: AM exige cambios de cada integrante | Distribuir tareas y commits |
 | Nombre del repo móvil y 3 integrantes | Medio: hasta -2 puntos por nombre | Confirmar con el docente |
@@ -4561,10 +4744,10 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 - [x] Las reglas de negocio no viven en controllers ni routes.
 - [x] Hay manejo central de errores.
 - [x] Hay validación en capas.
-- [x] Hay transacciones para turnos, tratamientos y pagos.
+- [x] Hay transacciones para turnos y tratamientos, incluido el borrado de pagos asociados.
 - [x] Hay idempotencia documentada para registro de perfil.
 - [x] Hay versionado justificado (sin versión en esta etapa).
-- [ ] Implementación de código (pendiente).
+- [ ] Implementación del módulo de pagos (pendiente).
 
 ### 18.2. Checklist de dominio
 
@@ -4636,7 +4819,7 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 
 1. `npm run dev` levanta en `localhost:3000`.
 2. `GET /api/health` devuelve `200`.
-3. Todos los endpoints de §10 están implementados: JSON con envelope y foto con respuesta binaria.
+3. Los endpoints de autenticación, mascotas, tratamientos, turnos y disponibilidad están implementados con envelope JSON y foto binaria. Pagos queda pendiente.
 4. Firebase Auth funciona con los 4 usuarios demo.
 5. La matriz de permisos se cumple en tests.
 6. La concurrencia de turnos está probada.

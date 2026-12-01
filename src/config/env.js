@@ -32,6 +32,12 @@ module.exports = {
     audience: process.env.JWT_AUDIENCE || 'patasana-api',
   },
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS || 12),
+  clinic: {
+    timezone: process.env.CLINIC_TIMEZONE || 'America/Argentina/Buenos_Aires',
+    defaultConsultationAmount: Number(
+      process.env.DEFAULT_CONSULTATION_AMOUNT || 10000
+    ),
+  },
   cookie: {
     secure: process.env.COOKIE_SECURE === 'true',
     sameSite: process.env.COOKIE_SAME_SITE || 'lax',

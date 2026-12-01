@@ -114,6 +114,8 @@ El veterinario podrá organizar su agenda y acceder a la información clínica d
   - Consultar los turnos que tiene asignados.
   - Visualizar motivo, fecha, hora, mascota y estado.
   - Registrar observaciones y actualizar el estado de una atención según los permisos definidos.
+  - Crear sesiones de sus propios tratamientos.
+  - Completar sus turnos con notas clínicas.
 
 - **Tratamientos**
   - Crear tratamientos para una mascota.
@@ -147,8 +149,10 @@ El personal de recepción podrá gestionar las tareas administrativas y coordina
 
 - **Turnos**
   - Listar y consultar turnos de la clínica.
-  - Registrar turnos para los clientes.
-  - Confirmar, modificar o cancelar turnos según las reglas del sistema.
+  - Registrar turnos regulares y sesiones de tratamiento para los clientes.
+  - Confirmar, reprogramar, modificar, cancelar o eliminar turnos según las reglas del sistema.
+  - Registrar notas administrativas o clínicas.
+  - Eliminar turnos con confirmación previa, incluyendo sus pagos asociados.
   - Consultar el estado de cada turno.
 
 - **Tratamientos**
@@ -233,7 +237,13 @@ Las siguientes reglas definen el comportamiento esperado de las funcionalidades 
 - No se deben asignar dos turnos activos que se superpongan para un mismo veterinario.
 - Los turnos cancelados no deben bloquear un horario.
 - La disponibilidad debe comprobarse en el backend y de forma transaccional para evitar que dos solicitudes simultáneas reserven el mismo horario.
-- Se permiten fechas pasadas cuando sea necesario registrar atenciones históricas.
+- El cliente crea turnos `pending` y no puede reservar fechas ni horarios pasados.
+- Recepción, admin y veterinario crean turnos `confirmed` y pueden registrar fechas pasadas para atenciones históricas.
+- Solo el veterinario asignado puede completar un turno y debe registrar notas.
+- Veterinario, recepción y admin pueden enviar `notes`; el cliente no.
+- `PUT` reemplaza todo el turno y `PATCH` lo modifica parcialmente. El cliente solo usa `PATCH` para cancelar.
+- `DELETE` elimina físicamente el turno y sus pagos asociados dentro de una transacción.
+- Completar una sesión no cierra automáticamente el tratamiento; el cierre será una funcionalidad separada.
 - El importe base de referencia definido en la aplicación original para una consulta es de $10.000. Debe centralizarse como una configuración del sistema y no repetirse como un valor fijo en distintas pantallas.
 
 ### 4.4. Tratamientos y sesiones

@@ -218,6 +218,15 @@ CONSTRAINT chk_pets_photo_consistency CHECK (
 - La validación de intervalos se realiza en el backend dentro de una transacción. El índice `(veterinarian_id, appointment_date, appointment_time)` no alcanza para detectar solapamientos parciales.
 - `duration_minutes` permite renderizar el turno como un bloque en la agenda.
 
+**ABM y borrado:**
+- `PUT` reemplaza todo el turno y `PATCH` lo modifica parcialmente.
+- `DELETE` elimina físicamente el turno y sus pagos en una transacción:
+  1. `DELETE FROM payments WHERE appointment_id = ?`;
+  2. `DELETE FROM appointments WHERE id = ?`.
+- El orden respeta la FK de `payments` hacia `appointments`.
+- Completar una sesión no actualiza automáticamente el estado del tratamiento.
+- Las fechas y horas son hora local de la clínica (`CLINIC_TIMEZONE`, por defecto `America/Argentina/Buenos_Aires`); los timestamps son UTC.
+
 ### 2.3.1. Renderizado de la agenda
 
 El fin del turno se calcula a partir de la hora de inicio y la duración:
@@ -326,6 +335,7 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 
 - Las claves foráneas utilizarán `ON DELETE RESTRICT` para evitar borrar usuarios, mascotas, turnos o tratamientos que tengan información relacionada. La baja operativa se realizará mediante estados o campos de activación cuando corresponda.
 - Excepción de tratamiento: el `DELETE` del ABM elimina primero los pagos, luego los turnos y por último el tratamiento, dentro de una transacción. Las FKs siguen en `RESTRICT` para impedir borrados accidentales fuera de ese flujo.
+- Excepción de turno: el `DELETE` del ABM elimina primero los pagos del turno y luego el turno, dentro de una transacción. No modifica el tratamiento asociado.
 - Los roles de los usuarios relacionados con turnos, tratamientos y pagos deben validarse también en el backend. Una clave foránea garantiza que el usuario exista, pero no garantiza que tenga el rol correcto.
 - La regla de disponibilidad debe considerar la duración del turno: cada turno ocupa el intervalo `[appointment_time, appointment_time + duration_minutes)`. El backend debe bloquear los turnos del veterinario para la fecha dentro de una transacción y rechazar cualquier solapamiento. Los turnos cancelados no bloquean. El índice de agenda es una ayuda de consulta, no reemplaza esta validación.
 - `duration_minutes` se agrega con valor por defecto 30 para no romper turnos históricos. La API debe exponerlo como `durationMinutes` y validarlo tanto en el alta como en la modificación. El fin del turno se calcula en el backend y en los clientes para renderizar la agenda.

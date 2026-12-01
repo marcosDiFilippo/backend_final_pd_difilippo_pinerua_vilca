@@ -68,6 +68,7 @@ async function loginWeb({ email, password, userAgent, ip }) {
       expiresIn: env.jwt.accessTtlSeconds,
       issuer: env.jwt.issuer,
       audience: env.jwt.audience,
+      jwtid: jti,
     }
   );
 
