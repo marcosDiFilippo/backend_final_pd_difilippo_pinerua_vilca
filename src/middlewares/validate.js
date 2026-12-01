@@ -16,7 +16,17 @@ function validate(schema, source = 'body') {
       );
     }
 
-    req[source] = result.data;
+    if (source === 'query') {
+      Object.defineProperty(req, 'query', {
+        value: result.data,
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      });
+    } else {
+      req[source] = result.data;
+    }
+
     next();
   };
 }

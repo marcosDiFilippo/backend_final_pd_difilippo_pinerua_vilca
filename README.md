@@ -118,8 +118,7 @@ El veterinario podrá organizar su agenda y acceder a la información clínica d
 - **Tratamientos**
   - Crear tratamientos para una mascota.
   - Indicar nombre, descripción, fecha de inicio y cantidad total de sesiones.
-  - Consultar tratamientos existentes.
-  - Actualizar su información y estado.
+  - Consultar, actualizar y eliminar sus propios tratamientos.
   - Registrar y consultar las sesiones del tratamiento mediante los turnos asociados.
 
 - **Historial clínico**
@@ -151,6 +150,11 @@ El personal de recepción podrá gestionar las tareas administrativas y coordina
   - Registrar turnos para los clientes.
   - Confirmar, modificar o cancelar turnos según las reglas del sistema.
   - Consultar el estado de cada turno.
+
+- **Tratamientos**
+  - Consultar, crear, editar y eliminar tratamientos de cualquier veterinario.
+  - Asignar el veterinario responsable al crear un tratamiento.
+  - Consultar el progreso de las sesiones.
 
 - **Clientes**
   - Consultar el listado de clientes.
@@ -184,8 +188,9 @@ El administrador tendrá una visión global del sistema y podrá gestionar sus p
   - Gestionar turnos según los permisos administrativos.
 
 - **Tratamientos**
-  - Consultar los tratamientos registrados.
-  - Revisar su estado y la información asociada.
+  - Consultar, crear, editar y eliminar tratamientos de toda la clínica.
+  - Asignar el veterinario responsable.
+  - Revisar su estado, progreso y la información asociada.
 
 - **Historial clínico**
   - Consultar historiales de las mascotas para tareas de administración y supervisión, respetando las reglas de acceso establecidas.
@@ -236,8 +241,15 @@ Las siguientes reglas definen el comportamiento esperado de las funcionalidades 
 - Un tratamiento pertenece a una mascota y tiene un veterinario responsable.
 - Un tratamiento puede contemplar una o varias sesiones.
 - Las sesiones concretas se representan mediante turnos asociados al tratamiento.
-- Los estados de tratamiento son `active`, `completed` y `cancelled`.
-- El avance del tratamiento debe poder consultarse a partir de sus sesiones y del total previsto.
+- El veterinario puede crear, editar y eliminar solo sus propios tratamientos.
+- Recepción y admin pueden crear, editar y eliminar tratamientos de toda la clínica.
+- Al crear, el veterinario se asigna a sí mismo; recepción y admin indican el veterinario.
+- Los estados de tratamiento son `active` y `completed`; `cancelled` queda para registros legacy.
+- `DELETE` elimina el tratamiento, todas sus sesiones y todos sus pagos en una transacción.
+- El avance del tratamiento se consulta a partir de sus sesiones y del total previsto.
+- `totalSessions` no puede quedar por debajo de las sesiones completadas y agendadas.
+- Completar un tratamiento no cancela sesiones pendientes.
+- No se expone un endpoint de sesiones en esta fase.
 
 ### 4.5. Historial clínico
 

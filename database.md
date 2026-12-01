@@ -269,6 +269,17 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 - `total_sessions` debe ser mayor que cero.
 - `status` solo admite `active`, `completed` o `cancelled`.
 
+**ABM y borrado:**
+- El veterinario solo opera sus propios tratamientos.
+- Recepción y admin operan todos.
+- `DELETE` elimina en una transacción:
+  1. los pagos de las sesiones del tratamiento;
+  2. los turnos del tratamiento;
+  3. el tratamiento.
+- El orden respeta las FKs. No se puede borrar el tratamiento antes de sus turnos y pagos.
+- Las sesiones se consultan desde `appointments`; no se crea una tabla `sessions`.
+- El progreso se calcula con los turnos asociados.
+
 ### 2.5. `payments`
 
 **Descripción:** almacena los pagos registrados por los turnos. Se conserva quién registró cada pago para contar con trazabilidad administrativa.
@@ -314,6 +325,7 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 ### Consideraciones de integridad
 
 - Las claves foráneas utilizarán `ON DELETE RESTRICT` para evitar borrar usuarios, mascotas, turnos o tratamientos que tengan información relacionada. La baja operativa se realizará mediante estados o campos de activación cuando corresponda.
+- Excepción de tratamiento: el `DELETE` del ABM elimina primero los pagos, luego los turnos y por último el tratamiento, dentro de una transacción. Las FKs siguen en `RESTRICT` para impedir borrados accidentales fuera de ese flujo.
 - Los roles de los usuarios relacionados con turnos, tratamientos y pagos deben validarse también en el backend. Una clave foránea garantiza que el usuario exista, pero no garantiza que tenga el rol correcto.
 - La regla de disponibilidad debe considerar la duración del turno: cada turno ocupa el intervalo `[appointment_time, appointment_time + duration_minutes)`. El backend debe bloquear los turnos del veterinario para la fecha dentro de una transacción y rechazar cualquier solapamiento. Los turnos cancelados no bloquean. El índice de agenda es una ayuda de consulta, no reemplaza esta validación.
 - `duration_minutes` se agrega con valor por defecto 30 para no romper turnos históricos. La API debe exponerlo como `durationMinutes` y validarlo tanto en el alta como en la modificación. El fin del turno se calcula en el backend y en los clientes para renderizar la agenda.

@@ -6,7 +6,7 @@
 **Repositorio:** `backend_final_pd_difilippo_pinerua_vilca`  
 **Versión del documento:** 1.0  
 **Fecha:** 29/11/2026  
-**Estado:** Especificación para implementación. **La API todavía no está implementada.**  
+**Estado:** Especificación e implementación parcial. **Autenticación dual y ABM de mascotas y tratamientos implementados; turnos y pagos especificados.**  
 **Integrantes:** Marcos Di Filippo · Daniela Piñerua · Gianluca Vilca
 
 > **Regla de lectura:** este documento distingue explícitamente entre hechos verificados en el repositorio, requisitos de las consignas, decisiones adoptadas y propuestas de diseño. Todo lo marcado como “pendiente” no debe presentarse como implementado en la defensa.
@@ -43,14 +43,14 @@
 
 - **PataSana** es un sistema de gestión para una clínica veterinaria con cuatro roles: `client`, `veterinarian`, `receptionist` y `admin`.
 - La **API REST** es la única capa con acceso directo a MySQL. La web React y la app Android consumen la misma API.
-- La **identidad** la administra **Firebase Authentication**. La API verifica el **Firebase ID Token** con **Firebase Admin SDK** y obtiene el perfil, rol y estado desde MySQL mediante `users.firebase_uid`.
-- **No existe un segundo JWT propio**: el ID Token de Firebase es el access token de la API. No se almacenan tokens ni contraseñas en MySQL.
+- La **web** usa un JWT propio de Express con cookie HttpOnly y CSRF. **Android** usa Firebase Authentication con Firebase ID Token. La API acepta ambos.
+- Las contraseñas web se guardan hasheadas con bcrypt. Los tokens web se guardan hasheados en `auth_tokens`. Los Firebase ID Tokens mobile no se guardan en MySQL.
 - El **dominio relacional** se compone de cinco tablas de negocio: `users`, `pets`, `treatments`, `appointments` y `payments`. Se agrega `auth_tokens` para las sesiones web. El historial clínico no tiene tabla propia: se deriva de turnos completados y tratamientos.
 - La **foto de la mascota** se guarda como JPEG binario en `pets` (`photo_data`, `photo_mime`, `photo_size`, `photo_sha256`, `photo_updated_at`). Se sirve por un endpoint binario; Firestore no almacena fotos de mascotas.
 - La agenda usa **bloques de 30 minutos**, de 09:00 a 17:30, con `duration_minutes` (30–510, múltiplo de 30) y validación transaccional de solapamientos por veterinario. Los turnos cancelados no bloquean.
 - La **disponibilidad** se expone mediante un endpoint específico para que un cliente no necesite ver los turnos de otros clientes.
 - La API se organiza en capas: `routes → controllers → services → repositories`, con `domain/` para reglas puras, `validators/` para validación sintáctica y `middlewares/` para autenticación, autorización, CSRF y errores.
-- **Estado real del repositorio:** el backend contiene la documentación (`README.md`, `database.md`, `firebase_auth.md`, `AUTH.md`, `script.sql` y este `api.md`) y una **implementación inicial de autenticación** (`src/`, `package.json`, `scripts/`). Los endpoints de mascotas, turnos, tratamientos y pagos todavía no están implementados.
+- **Estado real del repositorio:** el backend contiene documentación, autenticación dual y ABM de mascotas y tratamientos implementados. Los endpoints de turnos y pagos todavía no están implementados.
 - **Objetivo académico:** que la especificación permita implementar una API demostrable y defendible, cumpliendo los requisitos de la consigna de Plataformas de Desarrollo y habilitando los flujos que la app Android necesita para la consigna de Aplicaciones Móviles.
 - **Límite importante:** `api.md` no reemplaza la app Android ni el frontend migrado. La matriz de trazabilidad marca como pendientes todos los requisitos que dependen de esos clientes.
 
@@ -76,16 +76,16 @@
 | Elemento | Estado | Evidencia |
 |---|---|---|
 | `backend/` como repo Git | ✅ | Remote `marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca`, rama `main` |
-| Commits del backend | 🟡 2, solo de Marcos | `c49c42f`, `d1c5f56` |
-| Código de API | 🟡 Auth inicial | `src/`, `package.json` y `scripts/`; el resto de endpoints no existe |
-| `package.json` del backend | ❌ No existe | No hay dependencias declaradas |
-| `.gitignore` del backend | ❌ No existe | Riesgo de versionar `.env` y service accounts |
+| Commits del backend | ✅ 6 commits | Auth dual, fotos y ABM de mascotas |
+| Código de API | 🟡 Auth + mascotas + tratamientos | `src/auth`, `src/pets`, `src/treatments`; faltan appointments y payments |
+| `package.json` del backend | ✅ Existe | Dependencias instaladas y `package-lock.json` |
+| `.gitignore` del backend | ✅ Existe | Protege `.env`, service accounts y `node_modules` |
 | `frontend/` como repo Git | ✅ | Remote `marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca` |
 | Código del frontend nuevo | ❌ Solo `README.md` | 1 commit |
 | App Android de PataSana | ❌ No existe | No hay repo móvil creado |
 | Esquema SQL canónico | ✅ | `backend/script.sql`, con `duration_minutes` y columnas `photo_*` en `pets` |
-| Firebase configurado | ❌ | Sin `firebase.json`, reglas, `google-services.json` ni service account |
-| Usuarios demo en MySQL/Firebase | ❌ | Solo existen en mocks de la web |
+| Firebase Admin SDK | 🟡 Implementado | `src/config/firebase.js`; requiere credenciales por `.env`. Sin `google-services.json` ni app móvil |
+| Usuarios demo en MySQL | ✅ Admin inicial | `admin@patasana.com` en `script.sql`; mobile sin seed |
 | Web contra API real | ❌ | `VITE_API_READY=false`; mocks en localStorage |
 
 ### 2.3. Cómo se distingue cada tipo de afirmación
@@ -98,17 +98,17 @@
 
 ### 2.4. Vacíos detectados que este documento resuelve
 
-1. La web usa `POST /auth/login`, pero la arquitectura exige Firebase puro.
+1. La web usa JWT de Express; Android usa Firebase. La API acepta ambos.
 2. La web llama rutas sin `/api`; la documentación usa `/api`.
 3. `duration_minutes` existe en MySQL, pero no en los clientes.
 4. La UI ofrece las 17:30 como inicio, aunque el turno debe terminar a las 17:30.
 5. El cliente descarga todos los turnos; no existe endpoint de disponibilidad.
 6. Los pagos parciales están modelados, pero no hay endpoint de alta.
-7. La autorización por rol y propiedad está documentada, pero no implementada.
-8. El admin crea usuarios con contraseña, pero MySQL no almacena contraseñas.
+7. La autorización por rol y propiedad está implementada en auth, mascotas y tratamientos; falta en appointments y payments.
+8. El admin crea usuarios web con contraseña; MySQL guarda el hash bcrypt.
 9. Existen dos esquemas SQL incompatibles; se adopta `backend/script.sql`.
 10. Firestore no tiene reglas ni colecciones definidas.
-11. No hay seed de usuarios demo para Firebase/MySQL.
+11. No hay seed de usuarios demo; el admin se crea en `script.sql`.
 12. La app Android no existe. La API ya define la foto binaria en MySQL y los endpoints para servirla.
 
 ---
@@ -140,7 +140,7 @@
 - Multi-sucursal.
 - Almacenamiento externo de archivos (filesystem, S3, Firebase Storage). La foto se guarda en MySQL y se sirve por la API.
 - Recuperación manual de contraseñas desde la API. Firebase administra credenciales.
-- Borrado físico de usuarios, mascotas, turnos, tratamientos o pagos con historia.
+- Borrado físico de usuarios, mascotas o turnos con historia. Excepción: `DELETE` de un tratamiento elimina sus sesiones y pagos en una transacción.
 - Notificaciones push implementadas por el backend. Firestore queda para preferencias/notificaciones complementarias.
 
 ### 3.3. Restricciones del entorno de demo
@@ -186,10 +186,12 @@ La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínic
 | Atributo | Tipo de dominio | Obligatorio | Restricción |
 |---|---|---|---|
 | `id` | entero | Sí | PK, autoincremental |
-| `firebaseUid` | string | Sí | Único, longitud ≤ 128; interno, no se expone en la API |
+| `firebaseUid` | string | No | Único, ≤ 128; mobile; interno |
+| `passwordHash` | string | No | bcrypt; web; interno |
 | `firstName` | string | Sí | 1–100 caracteres |
 | `lastName` | string | Sí | 1–100 caracteres |
-| `email` | string | Sí | Único, formato válido, ≤ 255; proviene de Firebase en el registro |
+| `email` | string | Sí | Único, formato válido, ≤ 255 |
+| `emailVerified` | boolean | Sí | Default `false` |
 | `phone` | string | No | ≤ 30 caracteres |
 | `role` | enum | Sí | `client`, `veterinarian`, `receptionist`, `admin` |
 | `active` | boolean | Sí | Default `true` |
@@ -269,7 +271,7 @@ La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínic
 | `updatedAt` | timestamp | Sí | UTC |
 
 **Relaciones:** N:1 con `pets` y `users`; 1:N con `appointments` (sesiones).  
-**Ciclo de vida:** `active → completed` o `active → cancelled`; ambos terminales.
+**Ciclo de vida:** `active → completed`; `DELETE` elimina el tratamiento. `cancelled` queda para registros legacy.
 
 #### 4.3.5. `Payment` — Pago
 
@@ -287,7 +289,7 @@ La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínic
 | `updatedAt` | timestamp | Sí | UTC |
 
 **Relaciones:** N:1 con `appointments` y `users`.  
-**Ciclo de vida:** se crea y no se modifica ni elimina en esta versión. Las correcciones quedan fuera de alcance.
+**Ciclo de vida:** se crea y no se modifica. Se elimina solo como parte del `DELETE` transaccional de un tratamiento. Las correcciones quedan fuera de alcance.
 
 #### 4.3.6. `ClinicalHistory` — Historial clínico (derivado)
 
@@ -385,12 +387,12 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> active: Veterinario crea
-    active --> completed: Se completan las sesiones o el veterinario lo cierra
-    active --> cancelled: Veterinario cancela
+    [*] --> active: Veterinario, recepción o admin crea
+    active --> completed: Se completan las sesiones o el profesional lo cierra
     completed --> [*]
-    cancelled --> [*]
 ```
+
+`DELETE /api/treatments/:id` elimina el tratamiento y sus datos asociados. No usa `status = cancelled`.
 
 #### Usuario y mascota
 
@@ -426,7 +428,7 @@ stateDiagram-v2
 
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
-| `RN-U01` | `firebase_uid` es único y obligatorio. | User | No puede existir dos perfiles para la misma identidad. | `409 DUPLICATE_FIREBASE_UID` |
+| `RN-U01` | `firebase_uid` es único y nullable. | User | No puede existir dos perfiles para la misma identidad mobile. | `409 DUPLICATE_FIREBASE_UID` |
 | `RN-U02` | `email` es único. | User | El email se toma del token en el registro; no se confía en el body. | `409 DUPLICATE_EMAIL` |
 | `RN-U03` | El registro público crea siempre `client`. | User | Cualquier rol enviado en el body se ignora o se rechaza. | `422 FORBIDDEN_FIELD` |
 | `RN-U04` | Solo `admin` crea usuarios o asigna roles privilegiados. | User | `POST /users` y `PATCH /users/:id` con `role` exigen admin. | `403 FORBIDDEN` |
@@ -435,7 +437,7 @@ stateDiagram-v2
 | `RN-U07` | (P) No se puede desactivar ni degradar al último admin activo. | User | Si es el único `admin` activo, la operación se rechaza. | `409 LAST_ADMIN` |
 | `RN-U08` | (P) Un admin no puede cambiarse su propio rol. | User | Evita perder acceso accidentalmente. | `409 SELF_ROLE_CHANGE` |
 | `RN-U09` | El email no se modifica desde la API. | User | El cambio de email se gestiona en Firebase. | `422 EMAIL_IMMUTABLE` |
-| `RN-U10` | Las contraseñas nunca se almacenan ni se registran en la API/MySQL. | User | Firebase administra credenciales. | — |
+| `RN-U10` | Las contraseñas web se guardan con bcrypt; las mobile las administra Firebase. | User | No se guardan contraseñas en texto plano. | — |
 
 ### 5.2. Mascotas
 
@@ -489,12 +491,13 @@ stateDiagram-v2
 |---|---|---|---|---|
 | `RN-T01` | Un tratamiento pertenece a una mascota y a un veterinario responsable. | Treatment | FKs y validación de rol. | `422 VALIDATION_ERROR` |
 | `RN-T02` | `totalSessions` debe ser > 0. | Treatment | CHECK y validación. | `422 INVALID_TOTAL_SESSIONS` |
-| `RN-T03` | Estados: `active`, `completed`, `cancelled`. | Treatment | Transiciones de §4.5. | `409 INVALID_STATE_TRANSITION` |
-| `RN-T04` | Solo el veterinario responsable crea/edita el tratamiento. | Treatment | El admin solo consulta. | `403 FORBIDDEN` |
-| `RN-T05` | Cancelar un tratamiento cancela sus sesiones `pending/confirmed` en la misma transacción. | Treatment, Appointment | Cascada lógica. | — |
-| `RN-T06` | (P) `totalSessions` no puede ser menor que las sesiones ya agendadas/completadas. | Treatment, Appointment | Validación antes de actualizar. | `409 TOTAL_SESSIONS_TOO_LOW` |
-| `RN-T07` | Las sesiones concretas son turnos con `treatmentId`; no hay tabla `sessions`. | Treatment, Appointment | Modelo documentado. | - |
-| `RN-T08` | (P) No se cancela un tratamiento si alguna sesión activa tiene pagos registrados. | Treatment, Appointment, Payment | Protege la integridad financiera; requiere devolución fuera de alcance. | `409 TREATMENT_HAS_PAYMENTS` |
+| `RN-T03` | Estados: `active`, `completed`, `cancelled`. | Treatment | `PUT` usa `active/completed`; `DELETE` elimina. | `409 INVALID_STATE_TRANSITION` |
+| `RN-T04` | Veterinario, recepción y admin pueden crear, editar y eliminar. El veterinario solo los propios; recepción y admin, todos. | Treatment, User | Autorización por rol y ownership. | `403 FORBIDDEN` / `404` |
+| `RN-T05` | (P) Eliminar un tratamiento elimina todas sus sesiones y todos sus pagos en una transacción. | Treatment, Appointment, Payment | Borrado físico en orden: pagos, turnos, tratamiento. | — |
+| `RN-T06` | `totalSessions` no puede ser menor que las sesiones ya agendadas/completadas. | Treatment, Appointment | Validación antes de actualizar. | `409 TOTAL_SESSIONS_TOO_LOW` |
+| `RN-T07` | Las sesiones concretas son turnos con `treatmentId`; no hay tabla `sessions`. | Treatment, Appointment | Modelo documentado. | — |
+| `RN-T08` | El creador debe ser un veterinario activo. El veterinario se fuerza a sí mismo; recepción/admin deben indicar `veterinarianId`. | Treatment, User | Validación de rol del profesional. | `422 INVALID_VETERINARIAN` |
+| `RN-T09` | El admin y la recepción pueden operar todos los tratamientos; el veterinario, solo los suyos. | Treatment, User | Ownership por `veterinarian_id`. | `403` / `404` |
 
 ### 5.5. Pagos
 
@@ -509,7 +512,7 @@ stateDiagram-v2
 | `RN-PY07` | (P) No se registran pagos sobre turnos cancelados. | Payment, Appointment | Coherencia financiera. | `409 APPOINTMENT_CANCELLED` |
 | `RN-PY08` | Un turno puede tener varios pagos parciales. | Payment | 1:N. | — |
 | `RN-PY09` | El saldo es `amount - SUM(payments.amount)`. | Appointment, Payment | Cálculo en SQL. | — |
-| `RN-PY10` | No se modifican ni eliminan pagos en esta versión. | Payment | Correcciones fuera de alcance. | `405 METHOD_NOT_ALLOWED` |
+| `RN-PY10` | No se modifican pagos en esta versión. Se eliminan solo al borrar un tratamiento. | Payment | Excepción del `DELETE` de tratamiento. | `405 METHOD_NOT_ALLOWED` |
 
 ### 5.6. Historial clínico
 
@@ -525,9 +528,9 @@ stateDiagram-v2
 
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
-| `RN-S01` | Todo endpoint protegido exige un Firebase ID Token válido. | — | `Authorization: Bearer <token>`. | `401 UNAUTHORIZED` |
-| `RN-S02` | La API verifica firma, emisor, audiencia y expiración. | — | Firebase Admin SDK. | `401 INVALID_TOKEN` |
-| `RN-S03` | El usuario se busca por `firebase_uid`; si no existe, no se autoriza. | User | `404 PROFILE_NOT_FOUND`. | `404` |
+| `RN-S01` | Todo endpoint protegido exige JWT web o Firebase ID Token mobile. | — | Cookie `access_token` o `Authorization: Bearer`. | `401 UNAUTHORIZED` |
+| `RN-S02` | La API verifica firma, emisor, audiencia y expiración. | — | Express JWT o Firebase Admin SDK. | `401 INVALID_TOKEN` |
+| `RN-S03` | El usuario web se busca por `id`; el mobile por `firebase_uid`. | User | Si no existe, no se autoriza. | `404 PROFILE_NOT_FOUND` |
 | `RN-S04` | El rol y el estado salen de MySQL. | User | No se confía en claims ni en el body. | `403` |
 | `RN-S05` | El ownership se valida en el servicio. | — | No alcanza con ocultar botones. | `404/403` |
 | `RN-S06` | Los secretos viven en variables de entorno fuera de Git. | — | `.env`, service account. | — |
@@ -551,8 +554,8 @@ stateDiagram-v2
 | `CU-05` | Consulta de disponibilidad y solicitud de turno | Cliente | `/veterinarians/:id/availability`, `POST /appointments` |
 | `CU-06` | Creación/confirmación de turno desde recepción | Recepcionista | `/appointments` |
 | `CU-07` | Atención y cierre de turno | Veterinario | `PATCH /appointments/:id` |
-| `CU-08` | Creación de tratamiento y sesiones | Veterinario | `/treatments`, `POST /appointments` |
-| `CU-09` | Cancelación de turno/tratamiento | Cliente / staff / vet | `PATCH /appointments/:id`, `PATCH /treatments/:id` |
+| `CU-08` | Creación de tratamiento | Veterinario / recepción / admin | `POST /treatments` |
+| `CU-09` | Eliminación de tratamiento | Veterinario / recepción / admin | `DELETE /treatments/:id` |
 | `CU-10` | Registro de pago parcial | Recepcionista / admin | `POST /payments` |
 | `CU-11` | Consulta de historial y pagos | Cliente | `/pets/:id/history`, `/payments` |
 | `CU-12` | Reportes y balance | Admin | `/reports/summary` |
@@ -673,21 +676,21 @@ sequenceDiagram
 **Postcondiciones:** turno en historial; tratamiento posiblemente completado.  
 **Endpoints:** `PATCH /api/appointments/:id`.
 
-### 6.6. `CU-08` — Tratamiento y sesiones
+### 6.6. `CU-08` — Creación de tratamiento
 
-**Actor:** veterinario.  
-**Objetivo:** crear un tratamiento y agendar sus sesiones.  
-**Precondiciones:** mascota activa; veterinario autenticado.  
+**Actor:** veterinario, recepción o admin.  
+**Objetivo:** crear un tratamiento.  
+**Precondiciones:** mascota activa; veterinario activo.  
 **Flujo principal:**
-1. El veterinario crea el tratamiento (`POST /treatments`) con nombre, total de sesiones y fecha de inicio.
-2. Consulta disponibilidad para las sesiones.
-3. Crea cada sesión con `POST /appointments` incluyendo `treatmentId`.
-4. La API valida que la mascota y el veterinario coincidan con el tratamiento y que no se supere `totalSessions`.
-5. Las sesiones quedan como turnos `pending/confirmed`.
-**Alternativos:** si se alcanzó el total, `409 TREATMENT_SESSIONS_EXCEEDED`.  
-**Excepciones:** tratamiento ajeno (`403`); mascota inactiva (`422`).  
-**Postcondiciones:** tratamiento `active` con sesiones asociadas.  
-**Endpoints:** `POST /treatments`, `POST /appointments`, `GET /treatments/:id/sessions`.
+1. El veterinario crea el tratamiento para sí mismo.
+2. Recepción o admin crean el tratamiento e indican `veterinarianId`.
+3. La API valida mascota, veterinario, nombre, total de sesiones y fecha.
+4. La API crea el tratamiento con `status='active'`.
+5. Las sesiones se crean después con `POST /appointments` incluyendo `treatmentId`.
+**Alternativos:** si se alcanzó el total de sesiones, `409 TREATMENT_SESSIONS_EXCEEDED`.  
+**Excepciones:** veterinario inactivo (`422`); mascota inactiva (`422`); rol no autorizado (`403`).  
+**Postcondiciones:** tratamiento `active`.  
+**Endpoints:** `POST /treatments`. Las sesiones se crean luego con `POST /appointments`; no se expone `GET /treatments/:id/sessions` en esta fase.
 
 ### 6.7. `CU-10` — Pago parcial
 
@@ -733,7 +736,7 @@ sequenceDiagram
 | `CU-03` | Admin | Crear usuario privilegiado | Admin autenticado; email libre | Crea Firebase user → inserta MySQL → si falla, compensa | Email duplicado, Firebase caído | Usuario operativo | `POST /users` |
 | `CU-04` | Cliente / admin | Gestionar mascotas | Usuario activo; ownership | Lista, crea, edita o da de baja lógica | Mascota ajena, turnos futuros | Mascota actualizada/inactiva | `/pets` |
 | `CU-06` | Recepción | Crear/confirmar turno | Turno no solapado | Elige cliente/mascota/vet/fecha; crea `confirmed` | Solapamiento, fecha inválida | Turno visible en agenda | `POST /appointments` |
-| `CU-09` | Cliente / staff / vet | Cancelar turno o tratamiento | Estado cancelable | `PATCH status=cancelled`; tratamiento cancela sesiones | Pagos existentes, estado terminal | Turno/sesiones cancelados | `PATCH /appointments/:id`, `PATCH /treatments/:id` |
+| `CU-09` | Vet / recepción / admin | Eliminar tratamiento | Tratamiento existente y en alcance | `DELETE /treatments/:id`; borra pagos, sesiones y tratamiento en transacción | Error de DB | Tratamiento y datos asociados eliminados | `DELETE /treatments/:id` |
 | `CU-11` | Cliente | Consultar historial y pagos | Ownership | Consulta `history` y `payments` de sus mascotas | Mascota ajena | Vista de solo lectura | `/pets/:id/history`, `/payments` |
 | `CU-12` | Admin | Consultar métricas y balance | Admin autenticado | Consulta resumen por rango | Rango inválido | Dashboard actualizado | `/reports/summary` |
 | `CU-13` | Admin / dueño | Desactivar usuario/mascota | Recurso existente | `PATCH active=false` o `DELETE` lógico | Último admin, turnos futuros | Recurso inactivo, historia conservada | `PATCH /users/:id`, `DELETE /pets/:id` |
@@ -774,7 +777,7 @@ sequenceDiagram
 | Identificadores | IDs numéricos en la URL (`/pets/:id`) |
 | Representación | JSON con `camelCase`; fechas ISO; montos con dos decimales. La foto binaria es la excepción: se sirve como `image/jpeg` |
 | Cache | Los JSON no se cachean; `GET /pets/:id/photo` usa `ETag` y `Cache-Control: private` |
-| Jerarquía | Subrecursos justificados: `/pets/:id/photo`, `/pets/:id/history`, `/treatments/:id/sessions`, `/veterinarians/:id/availability` |
+| Jerarquía | Subrecursos justificados: `/pets/:id/photo`, `/pets/:id/history`, `/veterinarians/:id/availability` |
 | Acciones | Se evitan endpoints de acción: cancelar es `PATCH status`; la foto se reemplaza con `PUT` |
 | Versionado | Se usa `/api` sin versión por alcance académico y por la base Android ya decidida. Si se requiere, se adopta `/api/v1` con política de deprecación. |
 
@@ -941,7 +944,7 @@ backend/
 | Pets | `pets.service` | `pets.repository` | Ownership, CRUD, baja lógica, historial y foto binaria |
 | Appointments | `appointments.service` | `appointments.repository` | Agenda, estados, solapamiento, sesiones |
 | Availability | `availability.service` | `appointments.repository` | Cálculo de slots libres |
-| Treatments | `treatments.service` | `treatments.repository` | Plan, sesiones, cancelación en cascada |
+| Treatments | `treatments.service` | `treatments.repository` | Plan, progreso y eliminación transaccional |
 | Payments | `payments.service` | `payments.repository` | Pagos parciales y saldo |
 | Reports | `reports.service` | `reports.repository` | Métricas y balance |
 | Config | `config.service` | — | Constantes públicas |
@@ -1266,17 +1269,17 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | `POST /appointments` | 🟡 propio, pending | 🟡 solo sesiones propias | ✅ | ✅ |
 | `GET /appointments/:id` | 🟡 propio | 🟡 asignado | 👁 | 👁 |
 | `PATCH /appointments/:id` | 🟡 cancelar propio | 🟡 propio | ✅ | ✅ |
-| `GET /treatments` | 🟡 propios | 🟡 propios | ❌ | 👁 todos |
-| `POST /treatments` | ❌ | ✅ | ❌ | ❌ |
-| `GET /treatments/:id` | 🟡 propio | 🟡 responsable | ❌ | 👁 |
-| `PATCH /treatments/:id` | ❌ | 🟡 responsable | ❌ | ❌ |
-| `GET /treatments/:id/sessions` | 🟡 propio | 🟡 responsable | ❌ | 👁 |
+| `GET /treatments` | 🟡 propios | 🟡 propios | 👁 todos | 👁 todos |
+| `POST /treatments` | ❌ | 🟡 propios | ✅ | ✅ |
+| `GET /treatments/:id` | 🟡 propio | 🟡 responsable | 👁 | 👁 |
+| `PUT /treatments/:id` | ❌ | 🟡 responsable | ✅ | ✅ |
+| `DELETE /treatments/:id` | ❌ | 🟡 responsable | ✅ | ✅ |
 | `GET /payments` | 🟡 propios | ❌ | 👁 todos | 👁 todos |
 | `POST /payments` | ❌ | ❌ | ✅ | ✅ |
 | `GET /payments/:id` | 🟡 propio | ❌ | 👁 | 👁 |
 | `GET /reports/summary` | ❌ | ❌ | ❌ | ✅ |
 
-**Matices de la matriz:** `admin` y `receptionist` no marcan un turno como `completed` ni editan notas clínicas (eso es del veterinario); el veterinario no reprograma turnos ni cambia importes (eso es administrativo); el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio.
+**Matices de la matriz:** en turnos, `admin` y `receptionist` no marcan un turno como `completed` ni editan notas clínicas (eso es del veterinario); el veterinario no reprograma turnos ni cambia importes (eso es administrativo); el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio. En tratamientos, en cambio, `receptionist` y `admin` tienen ABM completo y el veterinario solo opera los propios.
 
 ### 9.7. Reglas de ownership
 
@@ -1285,7 +1288,7 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | Pet | `pet.ownerId === req.user.id` para client |
 | Appointment (lectura) | `appointment.pet.ownerId === user.id` (client) o `appointment.veterinarianId === user.id` (vet) |
 | Appointment (escritura clínica) | `appointment.veterinarianId === user.id` para vet |
-| Treatment | `treatment.veterinarianId === user.id` para vet; `treatment.pet.ownerId === user.id` para client |
+| Treatment (lectura/ABM) | `treatment.veterinarianId === user.id` para vet; `treatment.pet.ownerId === user.id` para client; `receptionist` y `admin` sin restricción |
 | Payment (lectura client) | `payment.appointment.pet.ownerId === user.id` |
 | History | `pet.ownerId === user.id` o rol vet/admin |
 | Pet photo (lectura) | Mismo alcance que `GET /pets/:id`: dueño, vet, recepción, admin |
@@ -2186,21 +2189,20 @@ Debe enviarse al menos un campo.
 
 #### 10.4.4. Actualizar mascota
 
-10.4.4. Actualizar mascota
+**Método HTTP:** `PUT`  
+**Endpoint:** `/api/pets/:id`  
+**Descripción:** reemplaza los datos editables de una mascota.
 
-Método HTTP: PUT
-Endpoint: /api/pets/:id
-Descripción: reemplaza los datos editables de una mascota.
+**Autenticación:** requerida.  
+**Autorización:** dueño; `admin`. Recepción y veterinario no editan datos administrativos en esta versión.
 
-Autenticación: requerida.
-Autorización: dueño; admin. Recepción y veterinario no editan datos administrativos en esta versión.
+**Parámetros de ruta:** `id` entero > 0.  
+**Query parameters:** ninguno.  
+**Headers:** `Authorization`, `Content-Type`, `Accept`.
 
-Parámetros de ruta: id entero > 0.
-Query parameters: ninguno.
-Headers: Authorization, Content-Type, Accept.
+**Request Body:**
 
-Request Body:
-
+```json
 {
   "name": "Luna",
   "species": "dog",
@@ -2210,6 +2212,7 @@ Request Body:
   "weight": 13.2,
   "active": true
 }
+```
 
 | Campo | Tipo | Obligatorio | Reglas |
 |---|---|---|---|
@@ -2222,24 +2225,24 @@ Request Body:
 | `ownerId` | — | Prohibido | El dueño no se puede modificar |
 | `active` | boolean | No | Solo admin |
 
-Validaciones: ownership; ownerId inmutable; active solo admin; reglas de mascota.
+**Validaciones:** ownership; `ownerId` inmutable; `active` solo admin; reglas de mascota.
 
-Flujo:
+**Flujo:**
 
 1. Buscar la mascota.
 2. Verificar existencia y permisos del usuario.
 3. Validar los datos completos recibidos.
 4. Si se intenta desactivar, comprobar que no tenga turnos futuros pendientes o confirmados.
-5. Ejecutar UPDATE.
+5. Ejecutar `UPDATE`.
 6. Devolver el DTO actualizado.
 
-Respuesta exitosa: 200 OK con la mascota.
+**Respuesta exitosa:** `200 OK` con la mascota.
 
-Errores: 400, 401, 403, 404, 409 PET_HAS_FUTURE_APPOINTMENTS, 422, 500.
+**Errores:** `400`, `401`, `403`, `404`, `409 PET_HAS_FUTURE_APPOINTMENTS`, `422`, `500`.
 
-Efectos: modifica Pet.
-Persistencia: UPDATE pets; updated_at automático.
-Consideraciones: PUT requiere enviar todos los campos editables, incluso aquellos cuyo valor sea null. La reactivación de una mascota solo la puede realizar un administrador. La foto se reemplaza o elimina con los endpoints /pets/:id/photo, no con este PUT.
+**Efectos:** modifica `Pet`.  
+**Persistencia:** `UPDATE pets`; `updated_at` automático.  
+**Consideraciones:** `PUT` requiere enviar todos los campos editables, incluso aquellos cuyo valor sea `null`. La reactivación de una mascota solo la puede realizar un administrador. La foto se reemplaza o elimina con los endpoints `/pets/:id/photo`, no con este `PUT`.
 
 ---
 
@@ -2852,6 +2855,8 @@ Debe enviarse al menos un campo.
 
 ### 10.6. Tratamientos
 
+> **Estado:** implementado en `src/routes`, `src/controllers`, `src/services`, `src/repositories`, `src/validators` y `src/domain/rules`.
+
 #### 10.6.1. Listar tratamientos
 
 **Método HTTP:** `GET`  
@@ -2859,7 +2864,7 @@ Debe enviarse al menos un campo.
 **Descripción:** lista tratamientos según el alcance del usuario.
 
 **Autenticación:** requerida.  
-**Autorización:** `client` propios; `veterinarian` propios; `admin` todos; `receptionist` no.
+**Autorización:** `client` propios; `veterinarian` propios; `receptionist` y `admin` todos.
 
 **Parámetros de ruta:** ninguno.
 
@@ -2902,6 +2907,8 @@ Debe enviarse al menos un campo.
       "totalSessions": 4,
       "completedSessions": 2,
       "scheduledSessions": 1,
+      "cancelledSessions": 0,
+      "remainingSessions": 1,
       "startDate": "2026-11-01",
       "status": "active",
       "createdAt": "2026-11-01T09:00:00.000Z",
@@ -2924,10 +2931,10 @@ Debe enviarse al menos un campo.
 
 **Método HTTP:** `POST`  
 **Endpoint:** `/api/treatments`  
-**Descripción:** crea un tratamiento para una mascota. Solo el veterinario responsable.
+**Descripción:** crea un tratamiento para una mascota. El veterinario lo crea para sí mismo; recepción y admin pueden asignar un veterinario.
 
 **Autenticación:** requerida.  
-**Autorización:** `veterinarian`; `admin` no crea (solo consulta).
+**Autorización:** `veterinarian` (propio), `receptionist` y `admin` (todos).
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
@@ -2938,6 +2945,7 @@ Debe enviarse al menos un campo.
 ```json
 {
   "petId": 3,
+  "veterinarianId": 2,
   "name": "Tratamiento dermatológico",
   "notes": "Control cada 15 días.",
   "totalSessions": 4,
@@ -2948,20 +2956,20 @@ Debe enviarse al menos un campo.
 | Campo | Tipo | Obligatorio | Reglas |
 |---|---|---|---|
 | `petId` | entero | Sí | Mascota activa |
-| `veterinarianId` | — | Prohibido | Se fuerza a `req.user.id` |
+| `veterinarianId` | entero | Vet: prohibido; recepción/admin: sí | Veterinario activo; el vet se fuerza a sí mismo |
 | `name` | string | Sí | 1–150 |
 | `notes` | string/null | No | ≤ 2000 |
 | `totalSessions` | entero | Sí | > 0 |
 | `startDate` | date | Sí | Fecha válida; puede ser pasada |
 | `status` | — | Prohibido | Se crea `active` |
 
-**Validaciones:** mascota existente/activa; total > 0; nombre; fecha.
+**Validaciones:** mascota existente/activa; veterinario activo; total > 0; nombre; fecha.
 
-**Flujo:** validar → insertar `treatments` con `veterinarian_id = req.user.id`, `status='active'` → `201`.
+**Flujo:** validar → resolver `veterinarianId` (vet = `req.user.id`; staff = body) → insertar `treatments` con `status='active'` → `201`.
 
 **Respuesta exitosa:** `201 Created` con el tratamiento.
 
-**Errores:** `401`, `403`, `404 PET_NOT_FOUND`, `422 VALIDATION_ERROR`/`INVALID_TOTAL_SESSIONS`, `500`.
+**Errores:** `401`, `403`, `404 PET_NOT_FOUND`, `422 VALIDATION_ERROR`/`INVALID_VETERINARIAN`/`INACTIVE_PET`/`VETERINARIAN_ID_REQUIRED`/`VETERINARIAN_ID_FORBIDDEN`, `500`.
 
 **Efectos:** crea `Treatment`.  
 **Persistencia:** `INSERT treatments`.  
@@ -2976,7 +2984,7 @@ Debe enviarse al menos un campo.
 **Descripción:** devuelve el detalle y progreso del tratamiento.
 
 **Autenticación:** requerida.  
-**Autorización:** dueño de la mascota; veterinario responsable; admin.
+**Autorización:** dueño de la mascota; veterinario responsable; `receptionist` y `admin` todos.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
@@ -3014,7 +3022,7 @@ Debe enviarse al menos un campo.
 }
 ```
 
-**Errores:** `400`, `401`, `403`, `404`, `500`.
+**Errores:** `401`, `403`, `404 TREATMENT_NOT_FOUND`, `422 VALIDATION_ERROR`, `500`.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` + agregados.  
@@ -3024,12 +3032,12 @@ Debe enviarse al menos un campo.
 
 #### 10.6.4. Actualizar tratamiento
 
-**Método HTTP:** `PATCH`  
+**Método HTTP:** `PUT`  
 **Endpoint:** `/api/treatments/:id`  
-**Descripción:** edita datos o cambia el estado del tratamiento. Solo el veterinario responsable.
+**Descripción:** reemplaza los datos editables y cambia el estado del tratamiento.
 
 **Autenticación:** requerida.  
-**Autorización:** `veterinarian` responsable. Admin solo lectura.
+**Autorización:** `veterinarian` responsable; `receptionist` y `admin` todos.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
@@ -3049,92 +3057,109 @@ Debe enviarse al menos un campo.
 
 | Campo | Tipo | Obligatorio | Reglas |
 |---|---|---|---|
-| `name` | string | No | 1–150 |
-| `notes` | string/null | No | ≤ 2000 |
-| `totalSessions` | entero | No | > 0; ≥ sesiones agendadas/completadas |
-| `startDate` | date | No | Fecha válida |
-| `status` | enum | No | `active → completed/cancelled`; terminales no vuelven |
-
-Debe enviarse al menos un campo.
+| `name` | string | Sí | 1–150 |
+| `notes` | string/null | Sí | ≤ 2000; puede ser `null` |
+| `totalSessions` | entero | Sí | > 0; ≥ sesiones agendadas/completadas |
+| `startDate` | date | Sí | Fecha válida |
+| `status` | enum | Sí | `active` o `completed`; `cancelled` se usa con `DELETE` |
+| `petId` | — | Prohibido | Inmutable |
+| `veterinarianId` | — | Prohibido | Inmutable |
 
 **Validaciones:**
-- Solo el veterinario responsable.
-- `completed/cancelled` no se reactivan.
+- Veterinario responsable, recepción o admin.
+- `completed` y `cancelled` son terminales.
+- `active -> completed` permitido.
+- `active -> active` permitido.
+- `completed -> active` prohibido.
+- `cancelled -> cualquier estado` prohibido.
 - No reducir `totalSessions` por debajo de `completed + scheduled`.
-- Al cancelar, cancelar sesiones `pending/confirmed` en la misma transacción.
-- Al completar, permitir aunque no estén todas las sesiones (cierre clínico).
+- `status = cancelled` se rechaza; usar `DELETE`.
+- Al completar, permitir aunque no estén todas las sesiones.
+- Completar no cancela sesiones pendientes.
 
 **Flujo:**
-1. Buscar tratamiento y verificar responsabilidad.
+1. Buscar tratamiento y verificar alcance.
 2. Validar campos y transición.
 3. `BEGIN`.
-4. Si `status='cancelled'`, `UPDATE appointments SET status='cancelled' WHERE treatment_id=? AND status IN ('pending','confirmed')`.
-5. `UPDATE treatments`.
-6. `COMMIT`.
-7. Devolver DTO.
+4. `SELECT status FROM treatments WHERE id=? FOR UPDATE`.
+5. Contar sesiones `completed` y `scheduled`.
+6. Validar total y transición.
+7. `UPDATE treatments`.
+8. `COMMIT`.
+9. Devolver DTO.
 
 **Respuesta exitosa:** `200 OK` con el tratamiento actualizado.
 
-**Errores:** `400`, `401`, `403`, `404`, `409 INVALID_STATE_TRANSITION`/`TOTAL_SESSIONS_TOO_LOW`/`TREATMENT_HAS_PAYMENTS`, `422`, `500`.
+**Errores:** `401`, `403`, `404 TREATMENT_NOT_FOUND`, `409 INVALID_STATE_TRANSITION`/`TOTAL_SESSIONS_TOO_LOW`, `422 VALIDATION_ERROR`, `500`.
 
-**Efectos:** modifica `Treatment`; puede cancelar `Appointment`s en cascada.  
-**Persistencia:** `UPDATE treatments` + `UPDATE appointments` en transacción.  
-**Consideraciones:** el admin no modifica tratamientos; solo consulta.
+**Efectos:** modifica `Treatment`. No elimina sesiones ni pagos.  
+**Persistencia:** `UPDATE treatments` en transacción con bloqueo de fila.  
+**Consideraciones:** recepción y admin pueden editar cualquier tratamiento; el veterinario solo los propios. La baja se hace con `DELETE`.
 
 ---
 
-#### 10.6.5. Listar sesiones de un tratamiento
+#### 10.6.5. Eliminar tratamiento
 
-**Método HTTP:** `GET`  
-**Endpoint:** `/api/treatments/:id/sessions`  
-**Descripción:** devuelve los turnos asociados al tratamiento (sesiones).
+**Método HTTP:** `DELETE`  
+**Endpoint:** `/api/treatments/:id`  
+**Descripción:** elimina el tratamiento, todas sus sesiones y todos sus pagos relacionados. Usa una transacción.
 
 **Autenticación:** requerida.  
-**Autorización:** dueño de la mascota; veterinario responsable; admin.
+**Autorización:** `veterinarian` responsable; `receptionist` y `admin` todos.
 
-**Parámetros de ruta:** `id` entero > 0.
-
-**Query parameters:**
-
-| Parámetro | Tipo | Default | Reglas |
-|---|---|---|---|
-| `status` | enum | — | Estado de turno |
-| `page` | entero | 1 | ≥ 1 |
-| `limit` | entero | 20 | 1–100 |
-
+**Parámetros de ruta:** `id` entero > 0.  
+**Query parameters:** ninguno.  
 **Headers:** `Authorization`, `Accept`.
 
 **Request Body:** no aplica.
 
-**Validaciones:** existencia del tratamiento y alcance.
+**Validaciones:**
+- Tratamiento existente.
+- Veterinario responsable, recepción o admin.
+- No se permite un borrado parcial.
 
-**Flujo:** verificar tratamiento → `SELECT appointments WHERE treatment_id=?` → paginar → DTO.
+**Flujo:**
+1. Verificar autenticación y alcance.
+2. `BEGIN`.
+3. `SELECT id FROM treatments WHERE id=? FOR UPDATE`.
+4. Si no existe: `ROLLBACK` y `404`.
+5. Eliminar pagos de las sesiones del tratamiento.
+6. Eliminar turnos del tratamiento.
+7. Eliminar el tratamiento.
+8. `COMMIT`.
+9. Responder `204`.
 
-**Respuesta exitosa:** `200 OK`
+**SQL de la transacción:**
 
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": 101,
-      "appointmentDate": "2026-11-15",
-      "appointmentTime": "10:00",
-      "durationMinutes": 30,
-      "status": "completed",
-      "reason": "Sesión 1",
-      "notes": "Sin novedades."
-    }
-  ],
-  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
-}
+```sql
+START TRANSACTION;
+
+SELECT id
+FROM treatments
+WHERE id = ?
+FOR UPDATE;
+
+DELETE p
+FROM payments p
+INNER JOIN appointments a ON a.id = p.appointment_id
+WHERE a.treatment_id = ?;
+
+DELETE FROM appointments
+WHERE treatment_id = ?;
+
+DELETE FROM treatments
+WHERE id = ?;
+
+COMMIT;
 ```
 
-**Errores:** `400`, `401`, `403`, `404`, `422`, `500`.
+**Respuesta exitosa:** `204 No Content`.
 
-**Efectos:** ninguno.  
-**Persistencia:** `SELECT` filtrado por `treatment_id`.  
-**Consideraciones:** no existe una tabla `sessions`; la sesión es un turno.
+**Errores:** `401`, `403`, `404 TREATMENT_NOT_FOUND`, `422 VALIDATION_ERROR`, `500`.
+
+**Efectos:** elimina físicamente el tratamiento, sus turnos y sus pagos.  
+**Persistencia:** borrado en cascada manual dentro de una transacción.  
+**Consideraciones:** no hay borrado lógico. La confirmación se pide en el frontend. Si una operación falla, se revierte todo.
 
 ---
 
@@ -3562,8 +3587,7 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `409` | `APPOINTMENT_CANCELLED` | El turno está cancelado. | Pago/cambio sobre cancelado |
 | `409` | `PAYMENT_EXCEEDS_BALANCE` | El pago supera el saldo del turno. | Suma > amount |
 | `409` | `TREATMENT_SESSIONS_EXCEEDED` | Se superó el total de sesiones. | Sesiones > total |
-| `409` | `TOTAL_SESSIONS_TOO_LOW` | El total no puede ser menor a las sesiones ya agendadas. | PATCH treatment |
-| `409` | `TREATMENT_HAS_PAYMENTS` | No se puede cancelar un tratamiento con sesiones pagadas. | Cascada con pagos |
+| `409` | `TOTAL_SESSIONS_TOO_LOW` | El total no puede ser menor a las sesiones ya agendadas. | PUT treatment |
 | `409` | `LAST_ADMIN` | No se puede desactivar al último administrador. | Regla de integridad |
 | `409` | `SELF_ROLE_CHANGE` | No podés cambiar tu propio rol. | Admin |
 | `409` | `PET_HAS_FUTURE_APPOINTMENTS` | La mascota tiene turnos futuros. | DELETE pet |
@@ -3581,7 +3605,7 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `422` | `INVALID_METHOD` | El medio de pago no es válido. | Enum |
 | `422` | `INVALID_TOTAL_SESSIONS` | El total de sesiones debe ser mayor que cero. | Treatment |
 | `422` | `INVALID_OWNER` | El dueño debe ser un cliente activo. | Pet |
-| `422` | `INVALID_VETERINARIAN` | El veterinario debe estar activo. | Appointment |
+| `422` | `INVALID_VETERINARIAN` | El veterinario debe estar activo. | Appointment, Treatment |
 | `422` | `TREATMENT_MISMATCH` | El tratamiento no corresponde a la mascota/veterinario. | Sesión |
 | `422` | `INVALID_BIRTH_DATE` | La fecha de nacimiento no puede ser futura. | Pet |
 | `422` | `INVALID_WEIGHT` | El peso debe ser mayor que cero. | Pet |
@@ -3869,23 +3893,31 @@ COMMIT;
 
 Se repite el bloqueo y la consulta de solapamiento, agregando `AND id <> :appointmentId` para no comparar el turno consigo mismo.
 
-#### 12.4.3. Cancelación de tratamiento
+#### 12.4.3. Eliminación de tratamiento
 
 ```sql
 START TRANSACTION;
 
--- Si alguna sesión a cancelar tiene pagos: ROLLBACK -> 409 TREATMENT_HAS_PAYMENTS
-UPDATE appointments
-   SET status = 'cancelled'
- WHERE treatment_id = :treatmentId
-   AND status IN ('pending', 'confirmed');
+SELECT id
+  FROM treatments
+ WHERE id = :treatmentId
+ FOR UPDATE;
 
-UPDATE treatments
-   SET status = 'cancelled'
+DELETE p
+  FROM payments p
+ INNER JOIN appointments a ON a.id = p.appointment_id
+ WHERE a.treatment_id = :treatmentId;
+
+DELETE FROM appointments
+ WHERE treatment_id = :treatmentId;
+
+DELETE FROM treatments
  WHERE id = :treatmentId;
 
 COMMIT;
 ```
+
+El orden respeta las FKs: pagos, turnos y tratamiento.
 
 #### 12.4.4. Cierre de sesión y tratamiento
 
@@ -4185,8 +4217,11 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 | Appointments | Completar última sesión | Tratamiento `completed` |
 | Treatments | Crear con total 0 | `422 INVALID_TOTAL_SESSIONS` |
 | Treatments | Bajar total por debajo de sesiones | `409 TOTAL_SESSIONS_TOO_LOW` |
-| Treatments | Cancelar | Sesiones activas canceladas |
-| Treatments | Cancelar con sesión pagada | `409 TREATMENT_HAS_PAYMENTS` |
+| Treatments | `PUT` completo | `200`; datos y estado actualizados |
+| Treatments | `PUT` con `status=cancelled` | `422`; usar `DELETE` |
+| Treatments | Veterinario edita tratamiento ajeno | `404` |
+| Treatments | Eliminar tratamiento con sesiones y pagos | `204`; se borran pagos, turnos y tratamiento |
+| Treatments | Eliminar tratamiento sin sesiones | `204` |
 | Payments | Pago parcial | `201`, saldo actualizado |
 | Payments | Pago que supera saldo | `409 PAYMENT_EXCEEDS_BALANCE` |
 | Payments | Pago sobre cancelado | `409 APPOINTMENT_CANCELLED` |
@@ -4425,7 +4460,7 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 
 ## 17. Matriz de trazabilidad académica
 
-> **Estado:** evalúa el **sistema completo**, no solo este documento. `api.md` especifica, pero el código de la API y la app Android todavía no existen. Por eso la mayoría de los requisitos figuran como parcialmente cumplidos o pendientes. No se marca “cumplido” solo por estar documentado.
+> **Estado:** evalúa el **sistema completo**, no solo este documento. `api.md` especifica; la API tiene autenticación dual y ABM de mascotas implementados, pero la app Android no existe. Por eso la mayoría de los requisitos figuran como parcialmente cumplidos o pendientes. No se marca "cumplido" solo por estar documentado.
 
 ### 17.1. Plataformas de Desarrollo (`Final.pdf`)
 
