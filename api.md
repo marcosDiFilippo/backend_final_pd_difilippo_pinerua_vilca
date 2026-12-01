@@ -2186,54 +2186,60 @@ Debe enviarse al menos un campo.
 
 #### 10.4.4. Actualizar mascota
 
-**Método HTTP:** `PATCH`  
-**Endpoint:** `/api/pets/:id`  
-**Descripción:** actualiza datos de una mascota.
+10.4.4. Actualizar mascota
 
-**Autenticación:** requerida.  
-**Autorización:** dueño; `admin`. Recepción y veterinario no editan datos administrativos en esta versión.
+Método HTTP: PUT
+Endpoint: /api/pets/:id
+Descripción: reemplaza los datos editables de una mascota.
 
-**Parámetros de ruta:** `id` entero > 0.  
-**Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+Autenticación: requerida.
+Autorización: dueño; admin. Recepción y veterinario no editan datos administrativos en esta versión.
 
-**Request Body:**
+Parámetros de ruta: id entero > 0.
+Query parameters: ninguno.
+Headers: Authorization, Content-Type, Accept.
 
-```json
+Request Body:
+
 {
   "name": "Luna",
+  "species": "dog",
   "breed": "Mestiza",
   "sex": "female",
   "birthDate": "2021-05-10",
   "weight": 13.2,
   "active": true
 }
-```
 
 | Campo | Tipo | Obligatorio | Reglas |
 |---|---|---|---|
-| `name` | string | No | 1–100 |
-| `species` | enum | No | Enum permitido |
-| `breed` | string/null | No | ≤ 100 |
-| `sex` | enum | No | Enum permitido |
-| `birthDate` | date/null | No | No futura |
-| `weight` | decimal/null | No | > 0 |
-| `ownerId` | — | Prohibido | `422 OWNER_IMMUTABLE` |
+| `name` | string | Sí | 1–100 |
+| `species` | enum | Sí | `dog`, `cat`, `bird`, `rodent`, `other` |
+| `breed` | string/null | Sí | ≤ 100; puede ser `null` |
+| `sex` | enum | Sí | `male`, `female`, `unknown` |
+| `birthDate` | date/null | Sí | No futura; puede ser `null` |
+| `weight` | decimal/null | Sí | > 0, ≤ 9999.99; puede ser `null` |
+| `ownerId` | — | Prohibido | El dueño no se puede modificar |
 | `active` | boolean | No | Solo admin |
 
-Debe enviarse al menos un campo.
+Validaciones: ownership; ownerId inmutable; active solo admin; reglas de mascota.
 
-**Validaciones:** ownership; `ownerId` inmutable; `active` solo admin; reglas de mascota.
+Flujo:
 
-**Flujo:** buscar → autorizar → validar → `UPDATE` → DTO.
+1. Buscar la mascota.
+2. Verificar existencia y permisos del usuario.
+3. Validar los datos completos recibidos.
+4. Si se intenta desactivar, comprobar que no tenga turnos futuros pendientes o confirmados.
+5. Ejecutar UPDATE.
+6. Devolver el DTO actualizado.
 
-**Respuesta exitosa:** `200 OK` con la mascota.
+Respuesta exitosa: 200 OK con la mascota.
 
-**Errores:** `400`, `401`, `403`, `404`, `422`, `500`.
+Errores: 400, 401, 403, 404, 409 PET_HAS_FUTURE_APPOINTMENTS, 422, 500.
 
-**Efectos:** modifica `Pet`.  
-**Persistencia:** `UPDATE pets`; `updated_at` automático.  
-**Consideraciones:** la reactivación de una mascota solo la hace admin. La foto se reemplaza o elimina con los endpoints `/pets/:id/photo`, no con este PATCH.
+Efectos: modifica Pet.
+Persistencia: UPDATE pets; updated_at automático.
+Consideraciones: PUT requiere enviar todos los campos editables, incluso aquellos cuyo valor sea null. La reactivación de una mascota solo la puede realizar un administrador. La foto se reemplaza o elimina con los endpoints /pets/:id/photo, no con este PUT.
 
 ---
 

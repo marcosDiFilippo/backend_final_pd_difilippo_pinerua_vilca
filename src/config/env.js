@@ -23,6 +23,7 @@ module.exports = {
     connectionLimit: 10,
     queueLimit: 0,
     timezone: 'Z',
+    dateStrings: true,
   },
   jwt: {
     secret: required('JWT_ACCESS_TOKEN_SECRET'),

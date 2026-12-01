@@ -73,6 +73,7 @@ async function updatePet(
         sex,
         birthDate,
         weight,
+        active,
     }
 ) {
     await pool.execute(
@@ -82,22 +83,23 @@ async function updatePet(
             breed = ?,
             sex = ?,
             birth_date = ?,
-            weight = ?
-      WHERE id = ?`,
+            weight = ?,
+            active = COALESCE(?, active)
+        WHERE id = ?`,
         [
             name,
             species,
-            breed,
+            breed || null,
             sex,
             birthDate,
             weight,
+            active ?? null,
             id,
         ]
     );
 
     return findById(id);
 }
-
 
 async function deactivatePet(id) {
     await pool.execute(
@@ -109,19 +111,6 @@ async function deactivatePet(id) {
 
     return findById(id);
 }
-
-
-async function updateActive(id, active) {
-    await pool.execute(
-        `UPDATE pets
-        SET active = ?
-      WHERE id = ?`,
-        [active, id]
-    );
-
-    return findById(id);
-}
-
 
 async function hasFutureAppointments(petId) {
     const [rows] = await pool.execute(
@@ -142,7 +131,6 @@ async function hasFutureAppointments(petId) {
 
     return rows.length > 0;
 }
-
 
 async function listPets({
     ownerId,
@@ -268,7 +256,7 @@ function toPublicPet(pet) {
         birthDate: pet.birth_date,
         weight: pet.weight === null ? null : Number(pet.weight),
         active: Boolean(pet.active),
-        hasPhoto: Boolean(pet.photo_mime),
+        hasPhoto: Boolean(pet.photo_sha256),
         photoMime: pet.photo_mime,
         photoSize: pet.photo_size,
         photoSha256: pet.photo_sha256,
@@ -283,7 +271,6 @@ module.exports = {
     createPet,
     updatePet,
     deactivatePet,
-    updateActive,
     hasFutureAppointments,
     listPets,
     countPets,

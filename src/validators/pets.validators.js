@@ -1,5 +1,9 @@
 const { z } = require('zod');
 
+const petIdSchema = z.object({
+    id: z.coerce.number().int().positive(),
+});
+
 const name = z.string().trim().min(1).max(100);
 
 const species = z.enum([
@@ -70,6 +74,7 @@ const listPetsQuerySchema = z.object({
 });
 
 module.exports = {
+    petIdSchema,
     createPetSchema,
     updatePetSchema,
     listPetsQuerySchema,

@@ -8,6 +8,7 @@ const {
 const { requireCsrf } = require('../middlewares/csrf');
 const { validate } = require('../middlewares/validate');
 const {
+  petIdSchema,
   createPetSchema,
   updatePetSchema,
   listPetsQuerySchema,
@@ -35,6 +36,7 @@ router.post(
 router.get(
   '/:id',
   authenticateAny,
+  validate(petIdSchema, 'params'),
   petsController.getById
 );
 
@@ -43,6 +45,7 @@ router.put(
   authenticateAny,
   requireRole('client', 'admin'),
   requireCsrf,
+  validate(petIdSchema, 'params'),
   validate(updatePetSchema),
   petsController.update
 );
@@ -52,6 +55,7 @@ router.delete(
   authenticateAny,
   requireRole('client', 'admin'),
   requireCsrf,
+  validate(petIdSchema, 'params'),
   petsController.deactivate
 );
 

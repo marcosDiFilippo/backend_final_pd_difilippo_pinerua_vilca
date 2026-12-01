@@ -17,9 +17,7 @@ async function validateOwner(ownerId) {
     return owner;
 }
 
-
 async function list(reqUser, query) {
-    const page = query.page || 1;
     if (
         !['client', 'veterinarian', 'receptionist', 'admin'].includes(reqUser.role)
     ) {
@@ -29,6 +27,8 @@ async function list(reqUser, query) {
             'No tenes permisos para consultar mascotas.'
         );
     }
+
+    const page = query.page || 1;
     const limit = query.limit || 20;
     const offset = (page - 1) * limit;
 
@@ -112,16 +112,6 @@ async function create(reqUser, data) {
 
 
 async function getById(id, reqUser) {
-    const pet = await pets.findById(id);
-
-    if (!pet) {
-        throw new AppError(
-            404,
-            'PET_NOT_FOUND',
-            'La mascota no existe.'
-        );
-    }
-
     if (
         !['client', 'veterinarian', 'receptionist', 'admin'].includes(reqUser.role)
     ) {
@@ -129,6 +119,16 @@ async function getById(id, reqUser) {
             403,
             'FORBIDDEN',
             'No tenes permisos para consultar mascotas.'
+        );
+    }
+
+    const pet = await pets.findById(id);
+
+    if (!pet) {
+        throw new AppError(
+            404,
+            'PET_NOT_FOUND',
+            'La mascota no existe.'
         );
     }
 
@@ -185,13 +185,21 @@ async function update(id, data, reqUser) {
         );
     }
 
-    await pets.updatePet(id, data);
+    if (data.active === false && pet.active) {
+        const hasAppointments = await pets.hasFutureAppointments(id);
 
-    if (data.active !== undefined) {
-        await pets.updateActive(id, data.active);
+        if (hasAppointments) {
+            throw new AppError(
+                409,
+                'PET_HAS_FUTURE_APPOINTMENTS',
+                'No se puede desactivar una mascota con turnos pendientes o confirmados.'
+            );
+        }
     }
 
-    return pets.toPublicPet(await pets.findById(id));
+    const updatedPet = await pets.updatePet(id, data);
+
+    return pets.toPublicPet(updatedPet);
 }
 
 
