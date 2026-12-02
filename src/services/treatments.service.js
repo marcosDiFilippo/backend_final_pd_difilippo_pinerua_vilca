@@ -236,7 +236,10 @@ async function update(id, data, reqUser) {
             );
         }
 
-        if (!canTransition(current.status, data.status)) {
+        if (
+            data.status !== undefined &&
+            !canTransition(current.status, data.status)
+        ) {
             throw new AppError(
                 409,
                 'INVALID_STATE_TRANSITION',
@@ -244,26 +247,42 @@ async function update(id, data, reqUser) {
             );
         }
 
-        const sessionCounts = await treatments.countSessionStatuses(
-            id,
-            connection
-        );
+        const next = {
+            name: data.name !== undefined ? data.name : current.name,
+            notes: data.notes !== undefined ? data.notes : current.notes,
+            totalSessions:
+                data.totalSessions !== undefined
+                    ? data.totalSessions
+                    : Number(current.total_sessions),
+            startDate:
+                data.startDate !== undefined
+                    ? data.startDate
+                    : current.start_date,
+            status: data.status !== undefined ? data.status : current.status,
+        };
 
-        if (
-            !canReduceTotalSessions(
-                data.totalSessions,
-                sessionCounts.completed,
-                sessionCounts.scheduled
-            )
-        ) {
-            throw new AppError(
-                409,
-                'TOTAL_SESSIONS_TOO_LOW',
-                'El total de sesiones no puede ser menor a las sesiones completadas y agendadas.'
+        if (data.totalSessions !== undefined) {
+            const sessionCounts = await treatments.countSessionStatuses(
+                id,
+                connection
             );
+
+            if (
+                !canReduceTotalSessions(
+                    next.totalSessions,
+                    sessionCounts.completed,
+                    sessionCounts.scheduled
+                )
+            ) {
+                throw new AppError(
+                    409,
+                    'TOTAL_SESSIONS_TOO_LOW',
+                    'El total de sesiones no puede ser menor a las sesiones completadas y agendadas.'
+                );
+            }
         }
 
-        await treatments.updateTreatment(id, data, connection);
+        await treatments.updateTreatment(id, next, connection);
         await connection.commit();
     } catch (error) {
         await connection.rollback();

@@ -57,10 +57,11 @@ async function findById(id, connection = pool) {
 
 async function lockById(id, connection) {
     const [rows] = await connection.execute(
-        `SELECT id, pet_id, veterinarian_id, status, total_sessions
-       FROM treatments
-      WHERE id = ?
-      FOR UPDATE`,
+        `SELECT id, pet_id, veterinarian_id, name, notes, total_sessions,
+                start_date, status
+         FROM treatments
+         WHERE id = ?
+             FOR UPDATE`,
         [id]
     );
 

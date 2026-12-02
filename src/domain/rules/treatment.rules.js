@@ -14,7 +14,11 @@ function canTransition(currentStatus, nextStatus) {
     }
 
     if (currentStatus === 'active') {
-        return nextStatus === 'active' || nextStatus === 'completed';
+        return (
+            nextStatus === 'active' ||
+            nextStatus === 'completed' ||
+            nextStatus === 'cancelled'
+        );
     }
 
     return false;

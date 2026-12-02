@@ -2,7 +2,7 @@ const usersService = require('../services/users.service');
 const authService = require('../services/auth.service');
 
 async function list(req, res) {
-  const users = await usersService.list(req.query);
+  const users = await usersService.list(req.query, req.user);
   res.json({ success: true, data: { users } });
 }
 
@@ -23,4 +23,9 @@ async function verifyEmail(req, res) {
   res.json({ success: true, data: { user } });
 }
 
-module.exports = { list, update, verifyEmail };
+async function create(req, res) {
+  const user = await usersService.createAdmin(req.body);
+  res.status(201).json({ success: true, data: { user } });
+}
+
+module.exports = { list, create, update, verifyEmail };

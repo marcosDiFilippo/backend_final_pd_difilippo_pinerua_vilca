@@ -25,13 +25,16 @@ const createTreatmentSchema = z
 
 const updateTreatmentSchema = z
     .object({
-        name,
-        notes,
-        totalSessions,
-        startDate,
-        status: z.enum(['active', 'completed']),
+        name: name.optional(),
+        notes: notes.optional(),
+        totalSessions: totalSessions.optional(),
+        startDate: startDate.optional(),
+        status: z.enum(['active', 'completed', 'cancelled']).optional(),
     })
-    .strict();
+    .strict()
+    .refine((value) => Object.keys(value).length > 0, {
+        message: 'Debes enviar al menos un campo para actualizar.',
+    });
 
 const listTreatmentsQuerySchema = z
     .object({
