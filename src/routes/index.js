@@ -8,6 +8,7 @@ const treatmentsRoutes = require('./treatments.routes');
 const appointmentsRoutes = require('./appointments.routes');
 const veterinariansRoutes = require('./veterinarians.routes');
 const paymentsRoutes = require('./payments.routes');
+const reportsRoutes = require('./reports.routes');
 
 const router = express.Router();
 
@@ -19,5 +20,6 @@ router.use('/treatments', treatmentsRoutes);
 router.use('/appointments', appointmentsRoutes);
 router.use('/payments', paymentsRoutes);
 router.use('/veterinarians', veterinariansRoutes);
+router.use('/reports', reportsRoutes);
 
 module.exports = router;
