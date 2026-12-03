@@ -124,7 +124,7 @@ test('createTreatment rechaza campos no permitidos', () => {
     assert.equal(withOwner.success, false);
 });
 
-test('updateTreatment acepta todos los campos obligatorios y notas nulas', () => {
+test('updateTreatment acepta una actualizacion completa y notas nulas', () => {
     const result = updateTreatmentSchema.safeParse({
         name: 'Tratamiento actualizado',
         notes: null,
@@ -138,27 +138,47 @@ test('updateTreatment acepta todos los campos obligatorios y notas nulas', () =>
     assert.equal(result.data.status, 'completed');
 });
 
-test('updateTreatment rechaza campos obligatorios faltantes', () => {
-    const result = updateTreatmentSchema.safeParse({
-        name: 'Tratamiento',
-        totalSessions: 5,
-        startDate: '2026-11-02',
-        status: 'active',
-    });
+test('updateTreatment rechaza un body vacio', () => {
+    const result = updateTreatmentSchema.safeParse({});
 
     assert.equal(result.success, false);
 });
 
-test('updateTreatment rechaza el estado cancelled', () => {
+test('updateTreatment acepta una actualizacion parcial', () => {
     const result = updateTreatmentSchema.safeParse({
-        name: 'Tratamiento',
-        notes: null,
-        totalSessions: 5,
-        startDate: '2026-11-02',
+        status: 'completed',
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(result.data.status, 'completed');
+});
+
+test('updateTreatment acepta el estado cancelled', () => {
+    const result = updateTreatmentSchema.safeParse({
         status: 'cancelled',
     });
 
-    assert.equal(result.success, false);
+    assert.equal(result.success, true);
+    assert.equal(result.data.status, 'cancelled');
+});
+
+test('updateTreatment rechaza null en campos no nullable', () => {
+    assert.equal(
+        updateTreatmentSchema.safeParse({ name: null }).success,
+        false
+    );
+    assert.equal(
+        updateTreatmentSchema.safeParse({ totalSessions: null }).success,
+        false
+    );
+    assert.equal(
+        updateTreatmentSchema.safeParse({ startDate: null }).success,
+        false
+    );
+    assert.equal(
+        updateTreatmentSchema.safeParse({ status: null }).success,
+        false
+    );
 });
 
 test('updateTreatment rechaza campos inmutables', () => {

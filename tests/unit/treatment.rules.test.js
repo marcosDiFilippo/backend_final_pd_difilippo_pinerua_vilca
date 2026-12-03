@@ -14,9 +14,10 @@ test('isTerminalStatus identifica completed y cancelled', () => {
     assert.equal(isTerminalStatus('active'), false);
 });
 
-test('canTransition permite active a active y active a completed', () => {
+test('canTransition permite active a active, completed y cancelled', () => {
     assert.equal(canTransition('active', 'active'), true);
     assert.equal(canTransition('active', 'completed'), true);
+    assert.equal(canTransition('active', 'cancelled'), true);
 });
 
 test('canTransition permite completed a completed para editar datos', () => {
