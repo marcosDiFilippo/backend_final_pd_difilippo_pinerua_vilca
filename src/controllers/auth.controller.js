@@ -68,28 +68,6 @@ async function changePassword(req, res) {
   res.status(204).end();
 }
 
-async function registerProfile(req, res) {
-  const result = await authService.registerMobileProfile({
-    firebaseUid: req.firebase.uid,
-    email: req.firebase.email,
-    emailVerified: req.firebase.email_verified === true,
-    ...req.body,
-  });
-
-  res.status(result.created ? 201 : 200).json({
-    success: true,
-    data: result,
-  });
-}
-
-async function verifyEmail(req, res) {
-  const user = await authService.verifyEmail(
-    req.params.id,
-    req.body.emailVerified
-  );
-  res.json({ success: true, data: { user } });
-}
-
 module.exports = {
   register,
   login,
@@ -97,6 +75,4 @@ module.exports = {
   me,
   updateMe,
   changePassword,
-  registerProfile,
-  verifyEmail,
 };

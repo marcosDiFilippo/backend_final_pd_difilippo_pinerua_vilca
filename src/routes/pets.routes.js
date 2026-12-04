@@ -2,7 +2,7 @@ const express = require('express');
 
 const petsController = require('../controllers/pets.controller');
 const {
-  authenticateAny,
+  authenticateWeb,
   requireRole,
 } = require('../middlewares/auth');
 const { requireCsrf } = require('../middlewares/csrf');
@@ -18,7 +18,7 @@ const router = express.Router();
 
 router.get(
   '/',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   validate(listPetsQuerySchema, 'query'),
   petsController.list
@@ -26,7 +26,7 @@ router.get(
 
 router.post(
   '/',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'admin'),
   requireCsrf,
   validate(createPetSchema),
@@ -35,14 +35,14 @@ router.post(
 
 router.get(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   validate(petIdSchema, 'params'),
   petsController.getById
 );
 
 router.put(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'admin'),
   requireCsrf,
   validate(petIdSchema, 'params'),
@@ -52,7 +52,7 @@ router.put(
 
 router.delete(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'admin'),
   requireCsrf,
   validate(petIdSchema, 'params'),

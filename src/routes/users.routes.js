@@ -8,7 +8,6 @@ const {
     adminCreateUserSchema,
     adminUpdateUserSchema,
 } = require('../validators/users.validators');
-const { verifyEmailSchema } = require('../validators/auth.validators');
 
 const router = express.Router();
 
@@ -35,15 +34,6 @@ router.patch(
   requireCsrf,
   validate(adminUpdateUserSchema),
   usersController.update
-);
-
-router.patch(
-  '/:id/email-verified',
-  authenticateWeb,
-  requireAdmin,
-  requireCsrf,
-  validate(verifyEmailSchema),
-  usersController.verifyEmail
 );
 
 module.exports = router;

@@ -29,7 +29,6 @@ La tabla `users` contiene:
 | `first_name` | Nombre |
 | `last_name` | Apellido |
 | `email` | Email único |
-| `email_verified` | Verificación administrativa del email |
 | `phone` | Teléfono opcional |
 | `role` | `client`, `veterinarian`, `receptionist`, `admin` |
 | `active` | Si es `false`, no puede autenticarse |
@@ -132,7 +131,6 @@ El middleware compara la cookie `csrf_token` con el header en cada escritura web
 | `GET` | `/api/users` | Admin, recepción o veterinario según alcance |
 | `POST` | `/api/users` | Admin + CSRF |
 | `PATCH` | `/api/users/:id` | Admin + CSRF |
-| `PATCH` | `/api/users/:id/email-verified` | Admin + CSRF |
 | `GET` | `/api/health` | Público |
 
 No existe refresh token.
@@ -261,15 +259,18 @@ npm run db:setup
 npm run dev
 ```
 
+Si la base ya existía con el esquema anterior, ejecutar primero `migrations/2026-12-04-remove-firebase.sql` y después `npm run db:setup`.
+
 ### 10.1. Administrador inicial
 
-`script.sql` crea un administrador de demostración:
+`script.sql` crea un administrador de demostración y, al final, carga los datos demo:
 
 - Email: `admin@patasana.com`
 - Contraseña: `Admin1234`
 - Rol: `admin`
+- Usuarios demo: `cliente@patasana.com`, `veterinario@patasana.com` y `recepcion@patasana.com`, todos con contraseña `123456`.
 
-Cambiar la contraseña en un entorno real.
+Cambiar las contraseñas en un entorno real.
 
 ---
 

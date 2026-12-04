@@ -29,7 +29,6 @@ const adminUpdateUserSchema = z
       .enum(['client', 'veterinarian', 'receptionist', 'admin'])
       .optional(),
     active: z.boolean().optional(),
-    emailVerified: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

@@ -2,7 +2,7 @@ const express = require('express');
 
 const reportsController = require('../controllers/reports.controller');
 const {
-    authenticateAny,
+    authenticateWeb,
     requireRole,
 } = require('../middlewares/auth');
 const { validate } = require('../middlewares/validate');
@@ -14,7 +14,7 @@ const router = express.Router();
 
 router.get(
     '/summary',
-    authenticateAny,
+    authenticateWeb,
     requireRole('admin'),
     validate(reportSummaryQuerySchema, 'query'),
     reportsController.summary

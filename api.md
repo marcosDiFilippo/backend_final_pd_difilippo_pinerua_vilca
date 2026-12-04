@@ -81,7 +81,7 @@
 | `frontend/` como repo Git | ✅ | Remote `marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca` |
 | Código del frontend | 🟡 En migración | Auth y mascotas en integración con la API |
 | Esquema SQL canónico | ✅ | `backend/script.sql`, con `duration_minutes` y columnas `photo_*` en `pets` |
-| Usuarios demo en MySQL | ✅ Admin inicial y seed | `admin@patasana.com` en `script.sql` y usuarios demo en `seed.sql` |
+| Usuarios demo en MySQL | ✅ Admin inicial y seed | `admin@patasana.com` y usuarios demo al final de `script.sql` |
 | Web contra API real | 🟡 Parcial | Auth y mascotas en integración; el resto sigue en mocks |
 
 ### 2.3. Cómo se distingue cada tipo de afirmación
@@ -103,7 +103,7 @@
 7. La autorización por rol y propiedad está implementada en auth, usuarios, mascotas, tratamientos, turnos y pagos.
 8. El admin crea usuarios web con contraseña; MySQL guarda el hash bcrypt.
 9. Existen dos esquemas SQL incompatibles; se adopta `backend/script.sql`.
-10. El seed demo está en `seed.sql`; el admin inicial se crea en `script.sql`.
+10. El admin inicial y el seed demo se cargan desde `script.sql`.
 11. La API define la foto binaria en MySQL y los endpoints para servirla.
 
 ---
@@ -181,7 +181,6 @@ La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínic
 | `firstName` | string | Sí | 1–100 caracteres |
 | `lastName` | string | Sí | 1–100 caracteres |
 | `email` | string | Sí | Único, formato válido, ≤ 255 |
-| `emailVerified` | boolean | Sí | Default `false` |
 | `phone` | string | No | ≤ 30 caracteres |
 | `role` | enum | Sí | `client`, `veterinarian`, `receptionist`, `admin` |
 | `active` | boolean | Sí | Default `true` |
@@ -513,7 +512,7 @@ stateDiagram-v2
 |---|---|---|---|---|
 | `RN-S01` | Todo endpoint protegido exige JWT web en cookie. | — | Cookie `access_token`. | `401 UNAUTHORIZED` |
 | `RN-S02` | La API verifica firma, emisor, audiencia y expiración. | — | Express JWT. | `401 INVALID_TOKEN` |
-| `RN-S03` | El usuario se busca por `id` y debe estar activo. | User | Si no existe, no se autoriza. | `404 PROFILE_NOT_FOUND` |
+| `RN-S03` | El usuario se busca por `id` y debe estar activo. | User | Si no existe, no se autoriza. | `401 INVALID_TOKEN` |
 | `RN-S04` | El rol y el estado salen de MySQL. | User | No se confía en claims ni en el body. | `403` |
 | `RN-S05` | El ownership se valida en el servicio. | — | No alcanza con ocultar botones. | `404/403` |
 | `RN-S06` | Los secretos viven en variables de entorno fuera de Git. | — | `.env`. | — |
@@ -893,12 +892,10 @@ backend/
 │       ├── money.js
 │       ├── pagination.js
 │       └── response.js
-├── db/
-│   └── migrations/
-│       └── 001_init.sql
+├── migrations/
+│   └── 2026-12-04-remove-firebase.sql
 ├── scripts/
-│   ├── db-setup.js
-│   └── seed-demo.js
+│   └── db-setup.js
 └── tests/
     ├── unit/
     ├── integration/
@@ -1540,7 +1537,7 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 }
 ```
 
-**Respuestas de error:** `401 UNAUTHORIZED`, `401 INVALID_TOKEN`, `403 ACCOUNT_DISABLED`, `404 PROFILE_NOT_FOUND`, `500 INTERNAL_ERROR`.
+**Respuestas de error:** `401 UNAUTHORIZED`, `401 INVALID_TOKEN`, `403 ACCOUNT_DISABLED`, `500 INTERNAL_ERROR`.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` por `id` con `JOIN`/mapeo.  
@@ -3633,7 +3630,7 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `401` | `TOKEN_EXPIRED` | El token expiró. | `exp` vencido |
 | `403` | `FORBIDDEN` | No tenés permisos para esta operación. | Rol insuficiente |
 | `403` | `ACCOUNT_DISABLED` | Tu cuenta está desactivada. | `users.active=false` |
-| `404` | `PROFILE_NOT_FOUND` | No existe un perfil para esta cuenta. | Sin fila en `users` |
+| `404` | `USER_NOT_FOUND` | El usuario solicitado no existe. | ID inexistente en administración |
 | `404` | `NOT_FOUND` | El recurso no existe. | Genérico |
 | `404` | `PET_NOT_FOUND` | La mascota no existe. | ID inválido/ajeno |
 | `404` | `VETERINARIAN_NOT_FOUND` | El veterinario no existe. | ID inválido/inactivo |
@@ -3751,7 +3748,7 @@ Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `4
 - **Charset:** `utf8mb4`, collation `utf8mb4_unicode_ci`.
 - **Base:** `patasana`.
 - **Script canónico:** `backend/script.sql`. No usar el `script.sql` del Parcial 2 (esquema incompatible: `roles`, `password_hash`, IDs `INT` y sin `duration_minutes`).
-- **Bases existentes:** `script.sql` usa `CREATE TABLE IF NOT EXISTS`; si la base `patasana` ya fue creada con otro esquema, ejecutar el script no la convierte. Hay que recrearla o aplicar una migración explícita.
+- **Bases existentes:** `script.sql` usa `CREATE TABLE IF NOT EXISTS`; si la base `patasana` ya fue creada con otro esquema, ejecutar el script no la convierte. Hay que recrearla o aplicar `migrations/2026-12-04-remove-firebase.sql`.
 - **Historial:** no tiene tabla; se deriva.
 
 ### 12.2. Tablas
@@ -3765,7 +3762,6 @@ Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `4
 | `first_name` | `VARCHAR(100)` | NOT NULL |
 | `last_name` | `VARCHAR(100)` | NOT NULL |
 | `email` | `VARCHAR(255)` | NOT NULL, UNIQUE |
-| `email_verified` | `BOOLEAN` | NOT NULL, default FALSE |
 | `phone` | `VARCHAR(30)` | NULL |
 | `role` | `ENUM(...)` | NOT NULL, default `client` |
 | `active` | `BOOLEAN` | NOT NULL, default TRUE |
@@ -4122,11 +4118,11 @@ El saldo no se almacena. Se calcula en cada consulta para evitar desincronizaci�
 
 ### 12.7. Migraciones y seed
 
-- **Baseline:** `script.sql` crea la base y las tablas.
-- **Migraciones futuras:** `db/migrations/NNN_descripcion.sql`, aplicadas con un runner simple (`scripts/db-setup.js`) o manualmente en Workbench.
+- **Baseline:** `script.sql` crea la base, las tablas, el admin inicial y los datos demo.
+- **Migraciones futuras:** `migrations/NNN_descripcion.sql`, aplicadas manualmente en Workbench.
 - **Migración ya prevista:** los `ALTER TABLE` comentados en `script.sql` para agregar `duration_minutes` a una base existente.
 - **Migración de foto en `pets`:** columnas `photo_*` y CHECK de consistencia. El bloque está comentado en `script.sql` para bases existentes. No se crea una tabla nueva.
-- **Migración de autenticación:** `password_hash`, `email_verified` y tabla `auth_tokens`. El bloque está comentado en `script.sql` para bases existentes.
+- **Migración de autenticación:** `migrations/2026-12-04-remove-firebase.sql` deja el esquema web-only y `password_hash` como `NOT NULL`. Es SQL puro y se ejecuta una sola vez.
 
 ```sql
 ALTER TABLE pets
@@ -4149,8 +4145,8 @@ ALTER TABLE pets
   );
 ```
 
-- **Seed demo:** `seed.sql` crea usuarios y datos MySQL de demostración. No se ejecuta en producción.
-- **Reset local:** un script `db/reset.sql` con `DROP DATABASE` es útil en desarrollo, pero debe estar claramente marcado como destructivo y nunca ejecutarse en producción.
+- **Seed demo:** al final de `script.sql` se cargan usuarios y datos MySQL de demostración. La sección limpia pagos, turnos, tratamientos, mascotas y usuarios demo antes de insertar. No se ejecuta en producción.
+- **Reset local:** para una base limpia se puede hacer `DROP DATABASE patasana` y volver a ejecutar `script.sql`. La operación es destructiva y nunca debe ejecutarse en producción.
 
 ### 12.8. Usuario de base de datos para la API
 
@@ -4379,6 +4375,8 @@ TZ=America/Argentina/Buenos_Aires
 5. Crear el usuario `patasana_app` con permisos mínimos (§12.8).
 6. El script crea el admin demo `admin@patasana.com` con contraseña `Admin1234`. Cambiarla en producción.
 
+Si la base ya existía con el esquema anterior, ejecutar primero `migrations/2026-12-04-remove-firebase.sql` y después `script.sql`.
+
 Comando alternativo (si `mysql` está en PATH):
 
 ```powershell
@@ -4404,7 +4402,6 @@ Scripts esperados en `package.json`:
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "db:setup": "node scripts/db-setup.js",
-    "seed:demo": "node scripts/seed-demo.js",
     "test": "node --test",
     "test:coverage": "c8 node --test",
     "lint": "eslint src tests"
@@ -4460,7 +4457,7 @@ Los mocks actuales tienen 4 usuarios con contraseña `123456`:
 | `recepcion@patasana.com` | `receptionist` | Gianluca Vilca |
 | `admin@patasana.com` | `admin` | Admin PataSana |
 
-Para la demo hay que crear esas cuentas en MySQL. El `seed.sql` lo automatiza. **No son credenciales reales de producción.**
+Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sql` lo automatiza. **No son credenciales reales de producción.**
 
 ### 16.7. Operación y troubleshooting
 
@@ -4577,7 +4574,7 @@ Para la demo hay que crear esas cuentas en MySQL. El `seed.sql` lo automatiza. *
 - [x] Columnas `photo_*` en `pets` y CHECK de consistencia.
 - [x] Migración de `duration_minutes`.
 - [x] Migración de foto en `pets`.
-- [x] Seed demo en `seed.sql`.
+- [x] Seed demo integrado en `script.sql`.
 - [ ] Script ejecutado y verificado en MySQL (pendiente).
 
 ### 18.6. Checklist académico
@@ -4705,7 +4702,7 @@ Los mocks actuales contienen:
 | Tratamientos | 6 |
 | Pagos | 25 |
 
-El seed (`seed.sql`) debe:
+El seed incluido en `script.sql` debe:
 
 1. Crear los 4 usuarios web en MySQL.
 2. Insertar mascotas, turnos, tratamientos y pagos de forma idempotente.
@@ -4728,7 +4725,7 @@ El seed (`seed.sql`) debe:
 | `D-09` | Fechas pasadas solo staff | Adoptada | Registros históricos |
 | `D-10` | Pagos parciales con tope | Confirmada | Modelo documentado |
 | `D-11` | Foto binaria JPEG en `pets` (`photo_*`) + endpoint | Adoptada | Simple y compartida |
-| `D-12` | Seed demo con `seed.sql` | Confirmada | Demo local |
+| `D-12` | Seed demo dentro de `script.sql` | Confirmada | Demo local |
 | `D-13` | Sin Docker; MySQL local | Confirmada | Restricción del equipo |
 
 ### 19.4. Referencias

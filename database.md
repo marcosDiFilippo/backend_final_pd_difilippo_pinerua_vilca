@@ -40,7 +40,6 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 | `first_name` | VARCHAR(100) | Nombre del usuario. |
 | `last_name` | VARCHAR(100) | Apellido del usuario. |
 | `email` | VARCHAR(255) | Correo electrónico del usuario. |
-| `email_verified` | BOOLEAN | Indica si el email fue verificado. Default `FALSE`. |
 | `phone` | VARCHAR(30) | Teléfono; puede ser nulo. |
 | `role` | ENUM | Rol: `client`, `veterinarian`, `receptionist` o `admin`. |
 | `active` | BOOLEAN | Indica si el usuario está habilitado en PataSana. |
@@ -57,7 +56,6 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - `id` es la clave primaria.
 - `password_hash` es obligatorio.
 - `email` es obligatorio y único.
-- `email_verified` es obligatorio y por defecto vale `FALSE`.
 - `role` solo admite los cuatro roles definidos.
 - `active` es obligatorio y por defecto vale `TRUE`.
 
@@ -331,3 +329,8 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 - Los tokens web se guardan como hash SHA-256 en `auth_tokens`. No se guarda el JWT crudo.
 - `auth_tokens` se limpia periódicamente: tokens vencidos o revocados con más de un día de antigüedad.
 - El historial clínico se consulta combinando los turnos completados y los tratamientos de una mascota; no se almacena información duplicada en una tabla `history`.
+
+## 3. Scripts
+
+- `script.sql`: crea el esquema completo, el administrador inicial y los datos demo. Se puede ejecutar con `npm run db:setup` o desde MySQL Workbench. Al final limpia y recarga los datos de demostración.
+- `migrations/2026-12-04-remove-firebase.sql`: migración SQL pura para bases existentes. Deja el esquema web-only y `password_hash` como `NOT NULL`. Requiere que todos los usuarios tengan contraseña.

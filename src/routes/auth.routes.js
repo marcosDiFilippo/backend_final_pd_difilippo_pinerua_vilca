@@ -2,18 +2,13 @@ const express = require('express');
 
 const authController = require('../controllers/auth.controller');
 const { validate } = require('../middlewares/validate');
-const {
-  authenticateWeb,
-  authenticateAny,
-  authenticateFirebaseOnly,
-} = require('../middlewares/auth');
+const { authenticateWeb } = require('../middlewares/auth');
 const { requireCsrf } = require('../middlewares/csrf');
 const {
   registerSchema,
   loginSchema,
   updateMeSchema,
   changePasswordSchema,
-  registerProfileSchema,
 } = require('../validators/auth.validators');
 
 const router = express.Router();
@@ -37,11 +32,11 @@ router.post(
   authController.logout
 );
 
-router.get('/me', authenticateAny, authController.me);
+router.get('/me', authenticateWeb, authController.me);
 
 router.patch(
   '/me',
-  authenticateAny,
+  authenticateWeb,
   requireCsrf,
   validate(updateMeSchema),
   authController.updateMe
@@ -53,13 +48,6 @@ router.patch(
   requireCsrf,
   validate(changePasswordSchema),
   authController.changePassword
-);
-
-router.post(
-  '/register-profile',
-  authenticateFirebaseOnly,
-  validate(registerProfileSchema),
-  authController.registerProfile
 );
 
 module.exports = router;

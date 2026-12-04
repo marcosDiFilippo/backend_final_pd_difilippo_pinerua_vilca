@@ -2,7 +2,7 @@ const express = require('express');
 
 const paymentsController = require('../controllers/payments.controller');
 const {
-    authenticateAny,
+    authenticateWeb,
     requireRole,
 } = require('../middlewares/auth');
 const { requireCsrf } = require('../middlewares/csrf');
@@ -17,7 +17,7 @@ const router = express.Router();
 
 router.get(
     '/',
-    authenticateAny,
+    authenticateWeb,
     requireRole('client', 'receptionist', 'admin'),
     validate(listPaymentsQuerySchema, 'query'),
     paymentsController.list
@@ -25,7 +25,7 @@ router.get(
 
 router.post(
     '/',
-    authenticateAny,
+    authenticateWeb,
     requireRole('receptionist', 'admin'),
     requireCsrf,
     validate(createPaymentSchema),
@@ -34,7 +34,7 @@ router.post(
 
 router.get(
     '/:id',
-    authenticateAny,
+    authenticateWeb,
     requireRole('client', 'receptionist', 'admin'),
     validate(paymentIdSchema, 'params'),
     paymentsController.getById

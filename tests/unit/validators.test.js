@@ -1,11 +1,27 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
+const authValidators = require('../../src/validators/auth.validators');
+const {
+  adminUpdateUserSchema,
+} = require('../../src/validators/users.validators');
+
 const {
   registerSchema,
   loginSchema,
   changePasswordSchema,
-} = require('../../src/validators/auth.validators');
+} = authValidators;
+
+test('auth validators ya no exportan flujos mobile', () => {
+  assert.equal(authValidators.registerProfileSchema, undefined);
+  assert.equal(authValidators.verifyEmailSchema, undefined);
+});
+
+test('adminUpdateUserSchema rechaza emailVerified', () => {
+  const result = adminUpdateUserSchema.safeParse({ emailVerified: true });
+
+  assert.equal(result.success, false);
+});
 
 test('register acepta datos validos', () => {
   const result = registerSchema.safeParse({

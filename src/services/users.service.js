@@ -78,7 +78,6 @@ async function createAdmin(
     email: normalizedEmail,
     passwordHash,
     phone,
-    emailVerified: true,
   });
 
   const updated = await users.updateAdmin(created.id, {

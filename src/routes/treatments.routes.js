@@ -2,7 +2,7 @@ const express = require('express');
 
 const treatmentsController = require('../controllers/treatments.controller');
 const {
-  authenticateAny,
+  authenticateWeb,
   requireRole,
 } = require('../middlewares/auth');
 const { requireCsrf } = require('../middlewares/csrf');
@@ -18,7 +18,7 @@ const router = express.Router();
 
 router.get(
   '/',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   validate(listTreatmentsQuerySchema, 'query'),
   treatmentsController.list
@@ -26,7 +26,7 @@ router.get(
 
 router.post(
   '/',
-  authenticateAny,
+  authenticateWeb,
   requireRole('veterinarian', 'receptionist', 'admin'),
   requireCsrf,
   validate(createTreatmentSchema),
@@ -35,7 +35,7 @@ router.post(
 
 router.get(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   validate(treatmentIdSchema, 'params'),
   treatmentsController.getById
@@ -43,7 +43,7 @@ router.get(
 
 router.put(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('veterinarian', 'receptionist', 'admin'),
   requireCsrf,
   validate(treatmentIdSchema, 'params'),
@@ -53,7 +53,7 @@ router.put(
 
 router.delete(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('veterinarian', 'receptionist', 'admin'),
   requireCsrf,
   validate(treatmentIdSchema, 'params'),

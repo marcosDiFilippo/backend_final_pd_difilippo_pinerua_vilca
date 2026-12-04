@@ -342,7 +342,7 @@ Las tablas principales serán:
 
 El historial clínico se obtendrá combinando los turnos completados y los tratamientos de una mascota. No tendrá una tabla independiente en esta primera versión.
 
-La estructura detallada, los atributos, las relaciones y las restricciones se documentan en `database.md`. El script de creación se encuentra en `script.sql`.
+La estructura detallada, los atributos, las relaciones y las restricciones se documentan en `database.md`. El script de creación y carga demo se encuentra en `script.sql`.
 
 #### 5.3.1. Fotos de mascotas
 
@@ -410,7 +410,7 @@ Los detalles de integridad referencial y restricciones se encuentran en `databas
 1. El usuario envía nombre, apellido, email y contraseña a `POST /api/auth/register`.
 2. La API valida los datos.
 3. La API hashea la contraseña con bcrypt 12.
-4. La API crea el usuario con rol `client` y `email_verified = FALSE`.
+4. La API crea el usuario con rol `client` y contraseña hasheada.
 5. El usuario inicia sesión con `POST /api/auth/login`.
 
 ### 7.2. Inicio de sesión web
@@ -531,7 +531,8 @@ Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no debe
 ## 12. Documentación relacionada
 
 - `database.md`: documentación del dominio relacional, tablas, atributos, relaciones y restricciones.
-- `script.sql`: script SQL para crear la base de datos y las tablas.
+- `script.sql`: script SQL para crear la base, las tablas y cargar los datos demo.
+- `migrations/2026-12-04-remove-firebase.sql`: migración para bases existentes que elimina las columnas obsoletas de autenticación externa.
 - `AUTH.md`: implementación de autenticación web con JWT.
 - `api.md`: especificación de la API REST.
 

@@ -55,25 +55,9 @@ const changePasswordSchema = z
     path: ['confirmPassword'],
   });
 
-const registerProfileSchema = z
-  .object({
-    firstName: name,
-    lastName: name,
-    phone,
-  })
-  .strict();
-
-const verifyEmailSchema = z
-  .object({
-    emailVerified: z.boolean(),
-  })
-  .strict();
-
 module.exports = {
   registerSchema,
   loginSchema,
   updateMeSchema,
   changePasswordSchema,
-  registerProfileSchema,
-  verifyEmailSchema,
 };

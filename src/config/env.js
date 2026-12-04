@@ -45,9 +45,4 @@ module.exports = {
     csrfName: 'csrf_token',
   },
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
-  firebase: {
-    projectId: process.env.FIREBASE_PROJECT_ID || '',
-    clientEmail: process.env.FIREBASE_CLIENT_EMAIL || '',
-    privateKey: process.env.FIREBASE_PRIVATE_KEY || '',
-  },
 };

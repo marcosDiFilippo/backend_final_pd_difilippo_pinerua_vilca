@@ -68,3 +68,23 @@ test('PATCH /api/auth/me sin sesion devuelve 401', async () => {
 
   assert.equal(response.status, 401);
 });
+
+test('POST /api/auth/register-profile ya no existe', async () => {
+  const response = await fetch(`${baseUrl}/api/auth/register-profile`, {
+    method: 'POST',
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 404);
+  assert.equal(body.error.code, 'NOT_FOUND_ROUTE');
+});
+
+test('PATCH /api/users/:id/email-verified ya no existe', async () => {
+  const response = await fetch(`${baseUrl}/api/users/2/email-verified`, {
+    method: 'PATCH',
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 404);
+  assert.equal(body.error.code, 'NOT_FOUND_ROUTE');
+});

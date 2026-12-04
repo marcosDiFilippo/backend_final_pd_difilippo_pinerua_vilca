@@ -2,12 +2,10 @@ const pool = require('../config/db');
 
 const USER_COLUMNS = `
   id,
-  firebase_uid,
   password_hash,
   first_name,
   last_name,
   email,
-  email_verified,
   phone,
   role,
   active,
@@ -31,58 +29,22 @@ async function findById(id) {
   return rows[0] || null;
 }
 
-async function findByFirebaseUid(firebaseUid) {
-  const [rows] = await pool.execute(
-    `SELECT ${USER_COLUMNS} FROM users WHERE firebase_uid = ? LIMIT 1`,
-    [firebaseUid]
-  );
-  return rows[0] || null;
-}
-
 async function createWebUser({
   firstName,
   lastName,
   email,
   passwordHash,
   phone,
-  emailVerified = false,
 }) {
   const [result] = await pool.execute(
     `INSERT INTO users
-      (firebase_uid, password_hash, first_name, last_name, email, email_verified, phone, role, active)
+      (password_hash, first_name, last_name, email, phone, role, active)
      VALUES
-      (NULL, ?, ?, ?, ?, ?, ?, 'client', TRUE)`,
-    [passwordHash, firstName, lastName, email, emailVerified, phone || null]
+      (?, ?, ?, ?, ?, 'client', TRUE)`,
+    [passwordHash, firstName, lastName, email, phone || null]
   );
 
   return findById(result.insertId);
-}
-
-async function createMobileUser({
-  firebaseUid,
-  firstName,
-  lastName,
-  email,
-  emailVerified = false,
-  phone,
-}) {
-  const [result] = await pool.execute(
-    `INSERT INTO users
-      (firebase_uid, password_hash, first_name, last_name, email, email_verified, phone, role, active)
-     VALUES
-      (?, NULL, ?, ?, ?, ?, ?, 'client', TRUE)`,
-    [firebaseUid, firstName, lastName, email, emailVerified, phone || null]
-  );
-
-  return findById(result.insertId);
-}
-
-async function linkFirebaseUid(userId, firebaseUid) {
-  await pool.execute(
-    'UPDATE users SET firebase_uid = ? WHERE id = ?',
-    [firebaseUid, userId]
-  );
-  return findById(userId);
 }
 
 async function updatePassword(userId, passwordHash) {
@@ -90,14 +52,6 @@ async function updatePassword(userId, passwordHash) {
     'UPDATE users SET password_hash = ? WHERE id = ?',
     [passwordHash, userId]
   );
-}
-
-async function setEmailVerified(userId, emailVerified) {
-  await pool.execute(
-    'UPDATE users SET email_verified = ? WHERE id = ?',
-    [emailVerified, userId]
-  );
-  return findById(userId);
 }
 
 async function updateProfile(userId, { firstName, lastName, phone }) {
@@ -137,7 +91,6 @@ function toPublicUser(user) {
     firstName: user.first_name,
     lastName: user.last_name,
     email: user.email,
-    emailVerified: Boolean(user.email_verified),
     phone: user.phone,
     role: user.role,
     active: Boolean(user.active),
@@ -230,10 +183,6 @@ async function updateAdmin(id, changes) {
     fields.push('active = ?');
     values.push(changes.active);
   }
-  if (changes.emailVerified !== undefined) {
-    fields.push('email_verified = ?');
-    values.push(changes.emailVerified);
-  }
 
   if (fields.length === 0) {
     return findById(id);
@@ -250,12 +199,8 @@ async function updateAdmin(id, changes) {
 module.exports = {
   findByEmail,
   findById,
-  findByFirebaseUid,
   createWebUser,
-  createMobileUser,
-  linkFirebaseUid,
   updatePassword,
-  setEmailVerified,
   updateProfile,
   listUsers,
   listVeterinarians,

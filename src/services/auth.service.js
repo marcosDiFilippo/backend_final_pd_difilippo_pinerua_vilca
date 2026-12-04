@@ -31,7 +31,6 @@ async function registerWeb({ firstName, lastName, email, password, phone }) {
     email: normalizedEmail,
     passwordHash,
     phone,
-    emailVerified: false,
   });
 
   return users.toPublicUser(user);
@@ -146,93 +145,9 @@ async function changePassword({
   await authTokens.revokeAllForUserExcept(userId, currentJti);
 }
 
-async function registerMobileProfile({
-  firebaseUid,
-  email,
-  emailVerified,
-  firstName,
-  lastName,
-  phone,
-}) {
-  if (!email) {
-    throw new AppError(
-      422,
-      'EMAIL_REQUIRED',
-      'La cuenta de Firebase no tiene un correo electronico asociado.'
-    );
-  }
-
-  const normalizedEmail = normalizeEmail(email);
-  const byUid = await users.findByFirebaseUid(firebaseUid);
-
-  if (byUid) {
-    return {
-      user: users.toPublicUser(byUid),
-      created: false,
-      linked: false,
-    };
-  }
-
-  const byEmail = await users.findByEmail(normalizedEmail);
-
-  if (byEmail) {
-    if (byEmail.firebase_uid && byEmail.firebase_uid !== firebaseUid) {
-      throw new AppError(
-        409,
-        'EMAIL_ALREADY_LINKED',
-        'Ese correo electronico ya esta vinculado a otra cuenta mobile.'
-      );
-    }
-
-    if (!byEmail.email_verified || !emailVerified) {
-      throw new AppError(
-        409,
-        'EMAIL_LINK_REQUIRES_VERIFICATION',
-        'El correo electronico debe estar verificado en web y en Firebase para vincular las cuentas.'
-      );
-    }
-
-    const linked = await users.linkFirebaseUid(byEmail.id, firebaseUid);
-
-    return {
-      user: users.toPublicUser(linked),
-      created: false,
-      linked: true,
-    };
-  }
-
-  const created = await users.createMobileUser({
-    firebaseUid,
-    firstName,
-    lastName,
-    email: normalizedEmail,
-    emailVerified,
-    phone,
-  });
-
-  return {
-    user: users.toPublicUser(created),
-    created: true,
-    linked: false,
-  };
-}
-
-async function verifyEmail(userId, emailVerified) {
-  const user = await users.findById(userId);
-
-  if (!user) {
-    throw new AppError(404, 'USER_NOT_FOUND', 'El usuario no existe.');
-  }
-
-  const updated = await users.setEmailVerified(userId, emailVerified);
-  return users.toPublicUser(updated);
-}
-
 module.exports = {
   registerWeb,
   loginWeb,
   logoutWeb,
   changePassword,
-  registerMobileProfile,
-  verifyEmail,
 };

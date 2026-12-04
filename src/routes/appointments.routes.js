@@ -2,7 +2,7 @@ const express = require('express');
 
 const appointmentsController = require('../controllers/appointments.controller');
 const {
-  authenticateAny,
+  authenticateWeb,
   requireRole,
 } = require('../middlewares/auth');
 const { requireCsrf } = require('../middlewares/csrf');
@@ -19,7 +19,7 @@ const router = express.Router();
 
 router.get(
   '/',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   validate(listAppointmentsQuerySchema, 'query'),
   appointmentsController.list
@@ -27,7 +27,7 @@ router.get(
 
 router.post(
   '/',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   requireCsrf,
   validate(createAppointmentSchema),
@@ -36,7 +36,7 @@ router.post(
 
 router.get(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   validate(appointmentIdSchema, 'params'),
   appointmentsController.getById
@@ -44,7 +44,7 @@ router.get(
 
 router.put(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('receptionist', 'admin'),
   requireCsrf,
   validate(appointmentIdSchema, 'params'),
@@ -54,7 +54,7 @@ router.put(
 
 router.patch(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   requireCsrf,
   validate(appointmentIdSchema, 'params'),
@@ -64,7 +64,7 @@ router.patch(
 
 router.delete(
   '/:id',
-  authenticateAny,
+  authenticateWeb,
   requireRole('veterinarian', 'receptionist', 'admin'),
   requireCsrf,
   validate(appointmentIdSchema, 'params'),

@@ -2,7 +2,7 @@ const express = require('express');
 
 const veterinariansController = require('../controllers/veterinarians.controller');
 const {
-  authenticateAny,
+  authenticateWeb,
   requireRole,
 } = require('../middlewares/auth');
 const { validate } = require('../middlewares/validate');
@@ -16,7 +16,7 @@ const router = express.Router();
 
 router.get(
   '/',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   validate(listVeterinariansQuerySchema, 'query'),
   veterinariansController.list
@@ -24,7 +24,7 @@ router.get(
 
 router.get(
   '/:id/availability',
-  authenticateAny,
+  authenticateWeb,
   requireRole('client', 'veterinarian', 'receptionist', 'admin'),
   validate(veterinarianIdSchema, 'params'),
   validate(availabilityQuerySchema, 'query'),

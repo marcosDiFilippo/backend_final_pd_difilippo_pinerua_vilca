@@ -33,7 +33,6 @@ app.use(
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
-      'Authorization',
       'X-CSRF-Token',
       'X-Request-Id',
     ],
