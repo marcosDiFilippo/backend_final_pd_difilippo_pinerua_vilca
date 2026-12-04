@@ -1,107 +1,121 @@
-# PataSana — Autenticación web con JWT y mobile con Firebase
+# PataSana - Autenticación web con JWT
 
-**Estado:** implementación inicial en curso.  
-**Alcance:** backend Express, MySQL y Firebase Admin.  
-**Decisión:** la web usa JWT propio de Express; Android usa Firebase Authentication.
+**Alcance:** backend Express, MySQL y frontend React.
+
+La aplicación es exclusivamente web. La identidad se administra con JWT propio, contraseña bcrypt, cookie HttpOnly y protección CSRF.
 
 ---
 
 ## 1. Modelo general
 
-PataSana tiene dos emisores de token:
-
-| Cliente | Login | Token |
-|---|---|---|
-| Web React | `POST /api/auth/login` | JWT de Express |
-| Android | Firebase Authentication en Java | Firebase ID Token |
-
-La API acepta los dos tokens:
-
-- Web: cookie `access_token` HttpOnly.
-- Mobile: cabecera `Authorization: Bearer <firebase-id-token>`.
-
-El rol y el estado siempre se leen desde MySQL.
+- La API emite un JWT propio al iniciar sesión.
+- El JWT viaja en una cookie `HttpOnly`.
+- El navegador envía la cookie automáticamente en cada request a `/api`.
+- Las escrituras web requieren el header `X-CSRF-Token`.
+- El rol y el estado del usuario se leen siempre desde MySQL.
+- Las contraseñas se guardan con bcrypt.
+- Los tokens se guardan hasheados en `auth_tokens`.
 
 ---
 
 ## 2. Usuarios
 
-La tabla `users` tiene:
+La tabla `users` contiene:
 
-- `firebase_uid` nullable.
-- `password_hash` nullable.
-- `email_verified`.
-- CHECK: al menos uno de `password_hash` o `firebase_uid` debe existir.
+| Columna | Uso |
+|---|---|
+| `id` | PK |
+| `password_hash` | Hash bcrypt de la contraseña web |
+| `first_name` | Nombre |
+| `last_name` | Apellido |
+| `email` | Email único |
+| `email_verified` | Verificación administrativa del email |
+| `phone` | Teléfono opcional |
+| `role` | `client`, `veterinarian`, `receptionist`, `admin` |
+| `active` | Si es `false`, no puede autenticarse |
+| `created_at` / `updated_at` | Auditoría |
 
-Casos:
-
-- Usuario web: `password_hash`; `firebase_uid` nulo.
-- Usuario mobile: `firebase_uid`; `password_hash` nulo.
-- Usuario vinculado: ambos.
-
-El email es único.
+Todos los usuarios se autentican mediante la web.
 
 ---
 
 ## 3. Tokens web
 
-Tabla `auth_tokens`:
+### 3.1. JWT
 
-- `user_id`
-- `jti`
-- `token_hash` SHA-256
-- `token_type`
-- `expires_at`
-- `revoked_at`
-- `created_at`
-- `last_used_at`
-- `user_agent`
-- `ip`
+Claims:
 
-Reglas:
+```json
+{
+  "sub": "1",
+  "email": "admin@patasana.com",
+  "role": "admin",
+  "token_type": "web",
+  "jti": "uuid",
+  "iat": 1760000000,
+  "exp": 1760000900,
+  "iss": "patasana-web",
+  "aud": "patasana-api"
+}
+```
 
-- Se guarda el hash, no el JWT crudo.
-- El access token dura 15 minutos.
-- No hay refresh token.
-- Logout setea `revoked_at`.
-- Cambio de contraseña revoca las otras sesiones.
-- Un job de limpieza borra tokens vencidos o revocados con más de un día.
-- Los tokens mobile no se guardan en MySQL.
+- Algoritmo: `HS256`.
+- Secreto: `JWT_ACCESS_TOKEN_SECRET`.
+- Emisor: `JWT_ISSUER`.
+- Audiencia: `JWT_AUDIENCE`.
+- Duración: `JWT_ACCESS_TTL_SECONDS`, por defecto 900 segundos.
+- `jti`: identificador único del token.
+
+### 3.2. Persistencia
+
+La tabla `auth_tokens` guarda:
+
+| Columna | Uso |
+|---|---|
+| `user_id` | Usuario dueño de la sesión |
+| `jti` | Identificador del JWT |
+| `token_hash` | SHA-256 del JWT |
+| `token_type` | `access` |
+| `expires_at` | Vencimiento |
+| `revoked_at` | Revocación |
+| `created_at` | Alta |
+| `last_used_at` | Último uso |
+| `user_agent` | Navegador/cliente |
+| `ip` | IP de origen |
+
+El JWT crudo no se guarda en MySQL.
 
 ---
 
 ## 4. Cookie y CSRF
 
-Cookie de acceso:
+### 4.1. Cookie de acceso
 
-```text
-access_token=<jwt>
-HttpOnly
-SameSite=Lax
-Path=/api
-Max-Age=900
-Secure en produccion
+```http
+Set-Cookie: access_token=<JWT>; Path=/api; HttpOnly; SameSite=Lax; Max-Age=900
 ```
 
-Cookie CSRF:
+Opciones:
 
-```text
-csrf_token=<random>
-SameSite=Lax
-Path=/
-Max-Age=900
-No HttpOnly
+- `httpOnly: true`.
+- `secure`: según `COOKIE_SECURE`.
+- `sameSite`: según `COOKIE_SAME_SITE`.
+- `path: /api`.
+- `maxAge`: duración del access token.
+
+### 4.2. Cookie CSRF
+
+```http
+Set-Cookie: csrf_token=<token>; Path=/; SameSite=Lax
 ```
 
-Las escrituras web exigen `X-CSRF-Token`.
-El servidor compara el header con la cookie.
-Mobile no usa CSRF porque usa Bearer.
+No es `HttpOnly`, porque el frontend necesita leerla para mandar el header:
 
-CORS:
+```http
+X-CSRF-Token: <token>
+```
 
-- `origin: http://localhost:5173`
-- `credentials: true`
-- headers: `Authorization`, `Content-Type`, `X-CSRF-Token`, `X-Request-Id`
+El middleware compara la cookie `csrf_token` con el header en cada escritura web.
 
 ---
 
@@ -112,18 +126,20 @@ CORS:
 | `POST` | `/api/auth/register` | Público; crea usuario web `client` |
 | `POST` | `/api/auth/login` | Público; setea cookies |
 | `POST` | `/api/auth/logout` | Web + CSRF |
-| `GET` | `/api/auth/me` | Web o mobile |
-| `PATCH` | `/api/auth/me` | Web + CSRF o mobile |
+| `GET` | `/api/auth/me` | Web |
+| `PATCH` | `/api/auth/me` | Web + CSRF |
 | `PATCH` | `/api/auth/me/password` | Web + CSRF |
-| `POST` | `/api/auth/register-profile` | Firebase mobile |
-| `GET` | `/api/users` | Admin web |
-| `PATCH` | `/api/users/:id` | Admin web + CSRF |
-| `PATCH` | `/api/users/:id/email-verified` | Admin web + CSRF |
+| `GET` | `/api/users` | Admin, recepción o veterinario según alcance |
+| `POST` | `/api/users` | Admin + CSRF |
+| `PATCH` | `/api/users/:id` | Admin + CSRF |
+| `PATCH` | `/api/users/:id/email-verified` | Admin + CSRF |
 | `GET` | `/api/health` | Público |
 
 No existe refresh token.
+
 No existe recuperación pública de contraseña.
-El cambio de contraseña se hace desde el perfil con la contraseña actual y la nueva dos veces.
+
+El cambio de contraseña propio se hace desde el perfil con la contraseña actual.
 
 ---
 
@@ -131,83 +147,84 @@ El cambio de contraseña se hace desde el perfil con la contraseña actual y la 
 
 | Middleware | Función |
 |---|---|
-| `authenticateWeb` | Cookie, JWT, hash en DB, usuario y rol desde MySQL |
-| `authenticateMobile` | Firebase ID Token, usuario por `firebase_uid` |
-| `authenticateAny` | Header Bearer → mobile; cookie → web |
-| `authenticateFirebaseOnly` | Verifica Firebase sin exigir perfil |
-| `requireRole` | Autoriza con rol desde MySQL |
-| `requireCsrf` | Valida CSRF en escrituras web |
+| `authenticateWeb` | Lee cookie, verifica JWT, busca token en `auth_tokens`, carga usuario y rol desde MySQL |
+| `requireRole` | Autoriza por rol |
+| `requireAdmin` | Atajo para `requireRole('admin')` |
+| `requireCsrf` | Valida `csrf_token` contra `X-CSRF-Token` en escrituras |
+| `validate` | Valida body, params o query con Zod |
 
 ---
 
 ## 7. Flujo web
 
-1. `POST /api/auth/register`.
-2. `POST /api/auth/login`.
-3. El servidor verifica bcrypt.
-4. El servidor genera `jti` y firma el JWT.
-5. El servidor guarda el hash en `auth_tokens`.
-6. El servidor setea `access_token` y `csrf_token`.
-7. El cliente llama `GET /api/auth/me` con `credentials: 'include'`.
-8. Las escrituras envían `X-CSRF-Token`.
-9. `POST /api/auth/logout` revoca el token y limpia cookies.
+### 7.1. Registro
 
-JWT:
+1. El usuario envía nombre, apellido, email, contraseña y teléfono.
+2. La API valida los datos.
+3. La API hashea la contraseña con bcrypt.
+4. La API crea el usuario con rol `client` y `active=true`.
+5. El usuario inicia sesión con `POST /api/auth/login`.
 
-```json
-{
-  "sub": "15",
-  "email": "juan@example.com",
-  "role": "client",
-  "token_type": "web",
-  "iss": "patasana-web",
-  "aud": "patasana-api",
-  "jti": "uuid",
-  "iat": 1760000000,
-  "exp": 1760000900
-}
-```
+### 7.2. Login
 
-No se incluye `password_hash`.
+1. El usuario envía email y contraseña.
+2. La API busca el usuario por email.
+3. Compara la contraseña con `password_hash`.
+4. Verifica que `active=true`.
+5. Genera `jti` y firma el JWT.
+6. Guarda `sha256(token)` en `auth_tokens`.
+7. Setea `access_token` y `csrf_token`.
+8. Devuelve el usuario y `csrfToken`.
 
----
+### 7.3. Request autenticada
 
-## 8. Flujo mobile
+1. El navegador envía la cookie `access_token`.
+2. `authenticateWeb` verifica firma, emisor, audiencia y expiración.
+3. Verifica `token_type === 'web'`, `jti` y `sub`.
+4. Busca el token por `jti` en `auth_tokens`.
+5. Compara `token_hash` con `sha256(token)`.
+6. Carga el usuario desde MySQL y verifica `active`.
+7. Adjunta `req.user`.
 
-1. Android hace login o registro con Firebase Authentication.
-2. Android obtiene el Firebase ID Token.
-3. Android envía `Authorization: Bearer <token>`.
-4. La API verifica con Firebase Admin.
-5. La API busca `users.firebase_uid`.
-6. Si no existe, `404 PROFILE_NOT_FOUND`.
-7. Android llama `POST /api/auth/register-profile`.
-8. La API crea el perfil o vincula la cuenta.
+### 7.4. Logout
 
-Firestore queda solo para preferencias y notificaciones.
-No se usa Firestore para usuarios, mascotas, turnos, tratamientos ni pagos.
+1. El frontend envía `POST /api/auth/logout` con `X-CSRF-Token`.
+2. La API revoca el token en `auth_tokens`.
+3. La API limpia las cookies.
+4. Responde `204`.
 
----
+### 7.5. Cambio de contraseña
 
-## 9. Vinculación web/mobile
-
-1. El usuario web se registra.
-2. El admin marca `email_verified = TRUE` con `PATCH /api/users/:id/email-verified`.
-3. El usuario mobile verifica su email en Firebase.
-4. `POST /api/auth/register-profile` recibe `email` y `email_verified`.
-5. Si el email existe en web y ambos están verificados, se vincula `firebase_uid`.
-6. Si falta una verificación, `409 EMAIL_LINK_REQUIRES_VERIFICATION`.
-
-Limitaciones:
-
-- Un usuario mobile-only no tiene contraseña web.
-- Un usuario web que olvida su contraseña no tiene recuperación pública.
-- El admin no asigna contraseñas en esta versión.
+1. El usuario envía contraseña actual, nueva y confirmación.
+2. La API valida la contraseña actual.
+3. Hashea la nueva con bcrypt.
+4. Actualiza `password_hash`.
+5. Revoca las demás sesiones del usuario.
 
 ---
 
-## 10. Variables de entorno
+## 8. Administración de usuarios
 
-```dotenv
+Solo el admin puede:
+
+- Listar usuarios.
+- Crear usuarios.
+- Cambiar nombre, apellido, teléfono, rol o estado.
+- Marcar email como verificado.
+- Activar o desactivar usuarios.
+
+Reglas:
+
+- No se puede cambiar el rol propio.
+- No se puede desactivar al último admin activo.
+- Al desactivar un usuario se revocan sus sesiones.
+- Las contraseñas nunca se devuelven.
+
+---
+
+## 9. Variables de entorno
+
+```env
 NODE_ENV=development
 PORT=3000
 
@@ -217,7 +234,7 @@ DB_USER=patasana_app
 DB_PASSWORD=
 DB_NAME=patasana
 
-JWT_ACCESS_TOKEN_SECRET=
+JWT_ACCESS_TOKEN_SECRET=change-this-secret
 JWT_ACCESS_TTL_SECONDS=900
 JWT_ISSUER=patasana-web
 JWT_AUDIENCE=patasana-api
@@ -227,47 +244,41 @@ COOKIE_SECURE=false
 COOKIE_SAME_SITE=lax
 CORS_ORIGIN=http://localhost:5173
 
-FIREBASE_PROJECT_ID=
-FIREBASE_CLIENT_EMAIL=
-FIREBASE_PRIVATE_KEY=
-# GOOGLE_APPLICATION_CREDENTIALS=
+CLINIC_TIMEZONE=America/Argentina/Buenos_Aires
+DEFAULT_CONSULTATION_AMOUNT=10000
 ```
+
+No se requieren credenciales de servicios externos.
 
 ---
 
-## 11. Puesta en marcha
+## 10. Puesta en marcha
 
 ```powershell
 cd backend
-npm install
-Copy-Item .env.example .env
+npm ci
 npm run db:setup
 npm run dev
 ```
 
-`db:setup` necesita un usuario MySQL con permisos de creación.
-
-### 11.1. Administrador inicial
+### 10.1. Administrador inicial
 
 `script.sql` crea un administrador de demostración:
 
 - Email: `admin@patasana.com`
 - Contraseña: `Admin1234`
 - Rol: `admin`
-- Email verificado: `TRUE`
 
-Cambiar la contraseña en un entorno real. El admin se crea directamente
-desde `script.sql`.
+Cambiar la contraseña en un entorno real.
 
 ---
 
-## 12. Pruebas mínimas
+## 11. Pruebas mínimas
 
 - Registro web correcto.
 - Login web correcto setea cookies.
 - Login incorrecto devuelve `401`.
 - `GET /auth/me` con cookie.
-- `GET /auth/me` con Firebase ID Token.
 - Logout revoca y limpia cookies.
 - Token revocado devuelve `401`.
 - Token expirado devuelve `401`.
@@ -276,36 +287,23 @@ desde `script.sql`.
 - El token se guarda hasheado.
 - El rol se lee de MySQL.
 - Admin verifica email.
-- Mobile crea perfil.
-- Mobile vincula solo con email verificado.
-- Firestore no contiene datos de dominio.
+- Admin lista, crea y actualiza usuarios.
+- Desactivar un usuario revoca sus tokens.
+- No se puede desactivar al último admin activo.
 
 ---
 
-## 13. Archivos
+## 12. Archivos
 
-```text
-src/app.js
-src/server.js
-src/config/env.js
-src/config/db.js
-src/config/firebase.js
-src/middlewares/auth.js
-src/middlewares/csrf.js
-src/middlewares/validate.js
-src/middlewares/error-handler.js
-src/middlewares/not-found.js
-src/middlewares/request-id.js
-src/repositories/users.repository.js
-src/repositories/auth-tokens.repository.js
-src/services/auth.service.js
-src/services/users.service.js
-src/controllers/auth.controller.js
-src/controllers/users.controller.js
-src/routes/auth.routes.js
-src/routes/users.routes.js
-src/routes/health.routes.js
-src/validators/auth.validators.js
-src/validators/users.validators.js
-scripts/db-setup.js
-```
+| Archivo | Función |
+|---|---|
+| `src/controllers/auth.controller.js` | Registro, login, logout, perfil y contraseña |
+| `src/services/auth.service.js` | Reglas de autenticación |
+| `src/services/users.service.js` | Administración de usuarios |
+| `src/repositories/auth-tokens.repository.js` | Persistencia de tokens |
+| `src/repositories/users.repository.js` | Persistencia de usuarios |
+| `src/middlewares/auth.js` | `authenticateWeb`, roles |
+| `src/middlewares/csrf.js` | Cookies y validación CSRF |
+| `src/validators/auth.validators.js` | Validaciones de auth |
+| `src/routes/auth.routes.js` | Rutas de autenticación |
+| `src/routes/users.routes.js` | Rutas de administración de usuarios |

@@ -2,16 +2,16 @@
 
 **Proyecto:** PataSana — Sistema de gestión veterinaria  
 **Componente:** Backend / API REST  
-**Stack objetivo:** Node.js + Express + MySQL + Firebase Authentication / Admin SDK  
+**Stack objetivo:** Node.js + Express + MySQL + JWT + bcrypt  
 **Repositorio:** `backend_final_pd_difilippo_pinerua_vilca`  
 **Versión del documento:** 1.0  
-**Fecha:** 29/11/2026  
-**Estado:** Especificación e implementación parcial. **Autenticación dual, ABM de mascotas, tratamientos y turnos, y disponibilidad implementados; pagos especificados.**  
+**Fecha:** 04/12/2026  
+**Estado:** Especificación e implementación parcial. **Autenticación web, usuarios, mascotas, tratamientos, turnos, disponibilidad, pagos y reportes implementados.**  
 **Integrantes:** Marcos Di Filippo · Daniela Piñerua · Gianluca Vilca
 
 > **Regla de lectura:** este documento distingue explícitamente entre hechos verificados en el repositorio, requisitos de las consignas, decisiones adoptadas y propuestas de diseño. Todo lo marcado como “pendiente” no debe presentarse como implementado en la defensa.
 
-> **Actualización de autenticación:** la implementación vigente usa **JWT web con cookie HttpOnly + CSRF** y **Firebase ID Token para Android**. Las secciones de autenticación de este documento están en transición. La especificación implementada está en `AUTH.md`. No usar las secciones Firebase-only de este documento para la web.
+> **Autenticación:** la aplicación es exclusivamente web. Usa **JWT propio con cookie HttpOnly + CSRF** y contraseñas bcrypt. La especificación implementada está en `AUTH.md`.
 
 ---
 
@@ -42,17 +42,17 @@
 ## 1. Resumen ejecutivo
 
 - **PataSana** es un sistema de gestión para una clínica veterinaria con cuatro roles: `client`, `veterinarian`, `receptionist` y `admin`.
-- La **API REST** es la única capa con acceso directo a MySQL. La web React y la app Android consumen la misma API.
-- La **web** usa un JWT propio de Express con cookie HttpOnly y CSRF. **Android** usa Firebase Authentication con Firebase ID Token. La API acepta ambos.
-- Las contraseñas web se guardan hasheadas con bcrypt. Los tokens web se guardan hasheados en `auth_tokens`. Los Firebase ID Tokens mobile no se guardan en MySQL.
+- La **API REST** es la única capa con acceso directo a MySQL. La web React consume la API.
+- La **web** usa un JWT propio de Express con cookie HttpOnly y CSRF.
+- Las contraseñas web se guardan hasheadas con bcrypt. Los tokens web se guardan hasheados en `auth_tokens`.
 - El **dominio relacional** se compone de cinco tablas de negocio: `users`, `pets`, `treatments`, `appointments` y `payments`. Se agrega `auth_tokens` para las sesiones web. El historial clínico no tiene tabla propia: se deriva de turnos completados y tratamientos.
-- La **foto de la mascota** se guarda como JPEG binario en `pets` (`photo_data`, `photo_mime`, `photo_size`, `photo_sha256`, `photo_updated_at`). Se sirve por un endpoint binario; Firestore no almacena fotos de mascotas.
+- La **foto de la mascota** se guarda como JPEG binario en `pets` (`photo_data`, `photo_mime`, `photo_size`, `photo_sha256`, `photo_updated_at`). Se sirve por un endpoint binario.
 - La agenda usa **bloques de 30 minutos**, de 09:00 a 17:30, con `duration_minutes` (30–510, múltiplo de 30) y validación transaccional de solapamientos por veterinario. Los turnos cancelados no bloquean.
 - La **disponibilidad** se expone mediante un endpoint específico para que un cliente no necesite ver los turnos de otros clientes.
 - La API se organiza en capas: `routes → controllers → services → repositories`, con `domain/` para reglas puras, `validators/` para validación sintáctica y `middlewares/` para autenticación, autorización, CSRF y errores.
 - **Estado real del repositorio:** el backend contiene documentación, autenticación dual y ABM de mascotas, tratamientos y turnos implementados, incluida la disponibilidad. Los endpoints de pagos todavía no están implementados.
-- **Objetivo académico:** que la especificación permita implementar una API demostrable y defendible, cumpliendo los requisitos de la consigna de Plataformas de Desarrollo y habilitando los flujos que la app Android necesita para la consigna de Aplicaciones Móviles.
-- **Límite importante:** `api.md` no reemplaza la app Android ni el frontend migrado. La matriz de trazabilidad marca como pendientes todos los requisitos que dependen de esos clientes.
+- **Objetivo académico:** que la especificación permita implementar una API demostrable y defendible, cumpliendo los requisitos de la consigna de Plataformas de Desarrollo.
+- **Límite importante:** `api.md` no reemplaza al frontend web. La matriz de trazabilidad marca como pendientes los requisitos que dependen de la integración del cliente.
 
 ---
 
@@ -64,29 +64,25 @@
 |---|---|---|
 | README general | `backend/README.md` | Alcance funcional, roles, arquitectura, reglas generales |
 | Documentación de base de datos | `backend/database.md` | Tablas, atributos, relaciones, restricciones, `duration_minutes` |
-| Documentación de Firebase | `backend/firebase_auth.md` | Registro, login, ID Token, verificación, roles |
+| Autenticación web | `backend/AUTH.md` | JWT, cookies, CSRF, contraseñas y sesiones |
 | Script SQL canónico | `backend/script.sql` | Esquema físico, CHECKs, índices, consulta de solapamiento, migración |
 | Consigna Plataformas de Desarrollo | `consignas/Final.pdf` | API consumible, dos tipos de usuario, access token, separación, entrega |
-| Consigna Aplicaciones Móviles | `consignas/26.2-am-final.pdf` | Repo, pantallas, Firebase Auth/Firestore, imágenes, Toasts, extras |
 | Web del Parcial 2 | `PARCIAL2_DIFILIPPO_PINERUA_VILCA` | Contratos esperados por los `api.js`, roles, pantallas, mocks |
-| App Android anterior | `parcial-1-am-acn4av-difilippo-pinerua-vilca` | Referencia técnica de Firebase Auth, Firestore, Toasts e Intents (otra temática) |
 
 ### 2.2. Estado verificado del repositorio
 
 | Elemento | Estado | Evidencia |
 |---|---|---|
 | `backend/` como repo Git | ✅ | Remote `marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca`, rama `main` |
-| Commits del backend | ✅ 6 commits | Auth dual, fotos y ABM de mascotas |
-| Código de API | 🟡 Auth + mascotas + tratamientos + turnos | `src/auth`, `src/pets`, `src/treatments`, `src/appointments`; faltan payments |
+| Commits del backend | ✅ | Auth web, usuarios, mascotas, tratamientos, turnos, pagos y reportes |
+| Código de API | 🟡 Implementado | `src/auth`, `src/users`, `src/pets`, `src/treatments`, `src/appointments`, `src/payments`, `src/reports`; faltan foto e historial de mascotas |
 | `package.json` del backend | ✅ Existe | Dependencias instaladas y `package-lock.json` |
-| `.gitignore` del backend | ✅ Existe | Protege `.env`, service accounts y `node_modules` |
+| `.gitignore` del backend | ✅ Existe | Protege `.env` y `node_modules` |
 | `frontend/` como repo Git | ✅ | Remote `marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca` |
-| Código del frontend nuevo | ❌ Solo `README.md` | 1 commit |
-| App Android de PataSana | ❌ No existe | No hay repo móvil creado |
+| Código del frontend | 🟡 En migración | Auth y mascotas en integración con la API |
 | Esquema SQL canónico | ✅ | `backend/script.sql`, con `duration_minutes` y columnas `photo_*` en `pets` |
-| Firebase Admin SDK | 🟡 Implementado | `src/config/firebase.js`; requiere credenciales por `.env`. Sin `google-services.json` ni app móvil |
-| Usuarios demo en MySQL | ✅ Admin inicial | `admin@patasana.com` en `script.sql`; mobile sin seed |
-| Web contra API real | ❌ | `VITE_API_READY=false`; mocks en localStorage |
+| Usuarios demo en MySQL | ✅ Admin inicial y seed | `admin@patasana.com` en `script.sql` y usuarios demo en `seed.sql` |
+| Web contra API real | 🟡 Parcial | Auth y mascotas en integración; el resto sigue en mocks |
 
 ### 2.3. Cómo se distingue cada tipo de afirmación
 
@@ -98,18 +94,17 @@
 
 ### 2.4. Vacíos detectados que este documento resuelve
 
-1. La web usa JWT de Express; Android usa Firebase. La API acepta ambos.
+1. La web usa JWT propio con cookie HttpOnly y CSRF.
 2. La web llama rutas sin `/api`; la documentación usa `/api`.
 3. `duration_minutes` existe en MySQL, pero no en los clientes.
 4. La UI ofrece las 17:30 como inicio, aunque el turno debe terminar a las 17:30.
 5. El cliente consulta disponibilidad con `GET /veterinarians/:id/availability` y no descarga turnos de otros clientes.
-6. Los pagos parciales están modelados, pero no hay endpoint de alta.
-7. La autorización por rol y propiedad está implementada en auth, mascotas, tratamientos y turnos; falta en payments.
+6. Los pagos parciales están implementados.
+7. La autorización por rol y propiedad está implementada en auth, usuarios, mascotas, tratamientos, turnos y pagos.
 8. El admin crea usuarios web con contraseña; MySQL guarda el hash bcrypt.
 9. Existen dos esquemas SQL incompatibles; se adopta `backend/script.sql`.
-10. Firestore no tiene reglas ni colecciones definidas.
-11. No hay seed de usuarios demo; el admin se crea en `script.sql`.
-12. La app Android no existe. La API ya define la foto binaria en MySQL y los endpoints para servirla.
+10. El seed demo está en `seed.sql`; el admin inicial se crea en `script.sql`.
+11. La API define la foto binaria en MySQL y los endpoints para servirla.
 
 ---
 
@@ -117,7 +112,7 @@
 
 ### 3.1. Incluido
 
-- Registro de perfil de cliente posterior al alta en Firebase.
+- Registro web de clientes con contraseña.
 - Consulta y edición del perfil propio.
 - Administración de usuarios y roles por parte de `admin`.
 - Gestión de mascotas con ownership por cliente.
@@ -138,10 +133,9 @@
 - Comercio electrónico o venta de productos.
 - Geolocalización o seguimiento de mascotas.
 - Multi-sucursal.
-- Almacenamiento externo de archivos (filesystem, S3, Firebase Storage). La foto se guarda en MySQL y se sirve por la API.
-- Recuperación manual de contraseñas desde la API. Firebase administra credenciales.
+- Almacenamiento externo de archivos (filesystem, S3). La foto se guarda en MySQL y se sirve por la API.
 - Borrado físico de usuarios o mascotas con historia. Excepciones: el `DELETE` de un tratamiento elimina sus sesiones y pagos, y el `DELETE` de un turno elimina sus pagos, en ambos casos dentro de una transacción.
-- Notificaciones push implementadas por el backend. Firestore queda para preferencias/notificaciones complementarias.
+- Notificaciones push implementadas por el backend.
 
 ### 3.3. Restricciones del entorno de demo
 
@@ -149,9 +143,6 @@
 - MySQL local de WAMP + MySQL Workbench.
 - Backend en `http://localhost:3000`.
 - Web en `http://localhost:5173`.
-- Android en emulador con `http://10.0.2.2:3000/api/`.
-- Firebase Authentication con email y contraseña.
-- Firestore solo para datos complementarios.
 
 ---
 
@@ -159,7 +150,7 @@
 
 ### 4.1. Problema y objetivo
 
-La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínico y pagos en distintos soportes. PataSana centraliza esa información en MySQL y expone una API común para que la web y Android operen sobre la misma fuente de verdad, con reglas de negocio y permisos aplicados en el servidor.
+La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínico y pagos en distintos soportes. PataSana centraliza esa información en MySQL y expone una API común para que la web opere sobre la misma fuente de verdad, con reglas de negocio y permisos aplicados en el servidor.
 
 ### 4.2. Actores y roles
 
@@ -181,13 +172,12 @@ La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínic
 #### 4.3.1. `User` — Usuario
 
 **Propósito:** representar a una persona con acceso al sistema y su rol de negocio.  
-**Responsabilidad:** vincular la identidad de Firebase con el perfil y los permisos en MySQL.
+**Responsabilidad:** representar la identidad web y los permisos en MySQL.
 
 | Atributo | Tipo de dominio | Obligatorio | Restricción |
 |---|---|---|---|
 | `id` | entero | Sí | PK, autoincremental |
-| `firebaseUid` | string | No | Único, ≤ 128; mobile; interno |
-| `passwordHash` | string | No | bcrypt; web; interno |
+| `passwordHash` | string | Sí | bcrypt; interno |
 | `firstName` | string | Sí | 1–100 caracteres |
 | `lastName` | string | Sí | 1–100 caracteres |
 | `email` | string | Sí | Único, formato válido, ≤ 255 |
@@ -303,15 +293,6 @@ No es una tabla. Es una **vista de dominio** construida con:
 
 No se persiste. Representa un horario de inicio candidato para un veterinario en una fecha, con una duración determinada, que no se superpone con turnos no cancelados.
 
-#### 4.3.8. Datos complementarios en Firestore
-
-| Documento/colección | Propósito | Responsable |
-|---|---|---|
-| `users/{uid}` o `users/{uid}/preferences` | Preferencias de la app (tema, notificaciones, idioma) | Cliente Android/web |
-| `notifications/{notificationId}` o subcolección por usuario | Notificaciones complementarias | Cliente/backend futuro |
-
-**Límite:** no se duplican mascotas, turnos, tratamientos ni pagos en Firestore.
-
 ### 4.4. Diagrama entidad-relación
 
 ```mermaid
@@ -327,7 +308,6 @@ erDiagram
 
     USERS {
         bigint id PK
-        varchar firebase_uid UK
         varchar email UK
         enum role
         boolean active
@@ -413,7 +393,7 @@ stateDiagram-v2
 | Solapamiento | Dos turnos activos del mismo veterinario cuyos intervalos se cruzan |
 | Ownership | Pertenencia de un recurso al usuario autenticado |
 | Baja lógica | `active=false`; el registro se conserva |
-| ID Token | Token JWT firmado por Firebase que identifica al usuario |
+| Access token | JWT firmado por la API que identifica al usuario web |
 | Envelope | Estructura uniforme de respuesta (`success`, `data`, `error`) |
 | DTO | Objeto de transferencia de datos entre API y cliente |
 | Slot | Bloque de 30 minutos usado por la agenda |
@@ -428,16 +408,15 @@ stateDiagram-v2
 
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
-| `RN-U01` | `firebase_uid` es único y nullable. | User | No puede existir dos perfiles para la misma identidad mobile. | `409 DUPLICATE_FIREBASE_UID` |
-| `RN-U02` | `email` es único. | User | El email se toma del token en el registro; no se confía en el body. | `409 DUPLICATE_EMAIL` |
+| `RN-U01` | `email` es único. | User | No puede existir dos usuarios con el mismo email. | `409 DUPLICATE_EMAIL` |
+| `RN-U02` | La contraseña se guarda con bcrypt. | User | No se guardan contraseñas en texto plano. | — |
 | `RN-U03` | El registro público crea siempre `client`. | User | Cualquier rol enviado en el body se ignora o se rechaza. | `422 FORBIDDEN_FIELD` |
 | `RN-U04` | Solo `admin` crea usuarios o asigna roles privilegiados. | User | `POST /users` y `PATCH /users/:id` con `role` exigen admin. | `403 FORBIDDEN` |
 | `RN-U05` | Un usuario inactivo no accede a recursos protegidos. | User | `active=false` produce rechazo aunque el token sea válido. | `403 ACCOUNT_DISABLED` |
 | `RN-U06` | No se elimina físicamente un usuario con historia. | User | Se usa `active=false`. | `409 USER_HAS_HISTORY` |
 | `RN-U07` | (P) No se puede desactivar ni degradar al último admin activo. | User | Si es el único `admin` activo, la operación se rechaza. | `409 LAST_ADMIN` |
 | `RN-U08` | (P) Un admin no puede cambiarse su propio rol. | User | Evita perder acceso accidentalmente. | `409 SELF_ROLE_CHANGE` |
-| `RN-U09` | El email no se modifica desde la API. | User | El cambio de email se gestiona en Firebase. | `422 EMAIL_IMMUTABLE` |
-| `RN-U10` | Las contraseñas web se guardan con bcrypt; las mobile las administra Firebase. | User | No se guardan contraseñas en texto plano. | — |
+| `RN-U09` | El email no se modifica desde la API. | User | El email queda fijo una vez creado el usuario. | `422 EMAIL_IMMUTABLE` |
 
 ### 5.2. Mascotas
 
@@ -532,12 +511,12 @@ stateDiagram-v2
 
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
-| `RN-S01` | Todo endpoint protegido exige JWT web o Firebase ID Token mobile. | — | Cookie `access_token` o `Authorization: Bearer`. | `401 UNAUTHORIZED` |
-| `RN-S02` | La API verifica firma, emisor, audiencia y expiración. | — | Express JWT o Firebase Admin SDK. | `401 INVALID_TOKEN` |
-| `RN-S03` | El usuario web se busca por `id`; el mobile por `firebase_uid`. | User | Si no existe, no se autoriza. | `404 PROFILE_NOT_FOUND` |
+| `RN-S01` | Todo endpoint protegido exige JWT web en cookie. | — | Cookie `access_token`. | `401 UNAUTHORIZED` |
+| `RN-S02` | La API verifica firma, emisor, audiencia y expiración. | — | Express JWT. | `401 INVALID_TOKEN` |
+| `RN-S03` | El usuario se busca por `id` y debe estar activo. | User | Si no existe, no se autoriza. | `404 PROFILE_NOT_FOUND` |
 | `RN-S04` | El rol y el estado salen de MySQL. | User | No se confía en claims ni en el body. | `403` |
 | `RN-S05` | El ownership se valida en el servicio. | — | No alcanza con ocultar botones. | `404/403` |
-| `RN-S06` | Los secretos viven en variables de entorno fuera de Git. | — | `.env`, service account. | — |
+| `RN-S06` | Los secretos viven en variables de entorno fuera de Git. | — | `.env`. | — |
 | `RN-S07` | Los errores no exponen stack, SQL, tokens ni contraseñas. | — | Middleware central. | — |
 | `RN-S08` | Las consultas SQL usan parámetros, nunca concatenación. | — | `mysql2` prepared statements. | — |
 | `RN-S09` | Las fechas de turno son hora local de la clínica; los timestamps son UTC. | — | Evita ambigüedad. | — |
@@ -551,8 +530,8 @@ stateDiagram-v2
 
 | ID | Caso de uso | Actor principal | Endpoints |
 |---|---|---|---|
-| `CU-01` | Registro de cliente | Cliente | `POST /auth/register-profile` |
-| `CU-02` | Inicio de sesión y perfil | Todos | Firebase client + `GET /auth/me` |
+| `CU-01` | Registro de cliente | Cliente | `POST /auth/register` |
+| `CU-02` | Inicio de sesión y perfil | Todos | `POST /auth/login`, `GET /auth/me` |
 | `CU-03` | Alta de usuario privilegiado | Admin | `POST /users` |
 | `CU-04` | Gestión de mascotas | Cliente / staff | `/pets` |
 | `CU-05` | Consulta de disponibilidad y solicitud de turno | Cliente | `/veterinarians/:id/availability`, `POST /appointments` |
@@ -569,56 +548,54 @@ stateDiagram-v2
 
 ### 6.2. `CU-01` — Registro de cliente
 
-**Actor:** persona que creó su cuenta en Firebase.  
-**Objetivo:** crear el perfil de dominio en MySQL con rol `client`.  
-**Precondiciones:** cuenta de Firebase creada; ID Token vigente.  
+**Actor:** persona que se registra en la web.  
+**Objetivo:** crear una cuenta web con rol `client`.  
+**Precondiciones:** email libre.  
 **Flujo principal:**
-1. El cliente ejecuta `createUserWithEmailAndPassword` en Firebase.
-2. Obtiene el ID Token con `getIdToken()`.
-3. Envía `POST /api/auth/register-profile` con nombres, apellido y teléfono.
-4. La API verifica el token y obtiene `uid` y `email`.
-5. Si no existe perfil, inserta `users` con rol `client` y `active=true`.
-6. Devuelve el perfil creado.
-**Alternativos:** si el perfil ya existe, devuelve `200` con el perfil existente (idempotencia).  
-**Excepciones:** token inválido (`401`); email ya vinculado a otro UID (`409`); datos inválidos (`422`); MySQL/Firebase caído (`503`).  
-**Postcondiciones:** existe un perfil `client` vinculado al UID.  
-**Endpoints:** `POST /api/auth/register-profile`.
+1. El cliente envía `POST /api/auth/register` con nombre, apellido, email, contraseña y teléfono.
+2. La API valida los datos.
+3. La API hashea la contraseña con bcrypt.
+4. La API inserta `users` con rol `client` y `active=true`.
+5. Devuelve el perfil creado.
+6. El cliente inicia sesión con `POST /api/auth/login`.
+**Excepciones:** email duplicado (`409`); datos inválidos (`422`); MySQL caído (`503`).  
+**Postcondiciones:** existe un usuario `client` con contraseña web.  
+**Endpoints:** `POST /api/auth/register`, `POST /api/auth/login`.
 
 ### 6.3. `CU-02` — Inicio de sesión y perfil
 
 **Actor:** cualquier usuario registrado.  
 **Objetivo:** autenticarse y obtener rol/estado.  
-**Precondiciones:** cuenta Firebase y perfil MySQL.  
+**Precondiciones:** usuario web con contraseña y `active=true`.  
 **Flujo principal:**
-1. El cliente ejecuta `signInWithEmailAndPassword`.
-2. Firebase devuelve la sesión y el cliente obtiene el ID Token.
-3. El cliente llama `GET /api/auth/me` con `Authorization: Bearer`.
-4. La API verifica el token, busca el usuario por `firebase_uid` y valida `active`.
-5. Devuelve perfil y rol.
-**Alternativos:** si no hay perfil, `404 PROFILE_NOT_FOUND`; el cliente puede llamar a `register-profile`.  
-**Excepciones:** token expirado (`401 TOKEN_EXPIRED`); usuario inactivo (`403 ACCOUNT_DISABLED`).  
+1. El cliente envía email y contraseña a `POST /api/auth/login`.
+2. La API compara la contraseña con `password_hash`.
+3. La API genera un JWT y guarda su hash en `auth_tokens`.
+4. La API setea las cookies `access_token` y `csrf_token`.
+5. Devuelve el perfil y el rol.
+6. El cliente consulta `GET /api/auth/me` para restaurar la sesión al recargar.
+**Excepciones:** credenciales inválidas (`401`); usuario inactivo (`403 ACCOUNT_DISABLED`).  
 **Postcondiciones:** el cliente conoce el rol y puede navegar.  
-**Endpoints:** Firebase client SDK + `GET /api/auth/me`.
+**Endpoints:** `POST /api/auth/login`, `GET /api/auth/me`.
 
 ```mermaid
 sequenceDiagram
     participant C as Cliente
-    participant F as Firebase Auth
     participant A as API
     participant D as MySQL
 
-    C->>F: signInWithEmailAndPassword
-    F-->>C: UserCredential + ID Token
-    C->>A: GET /api/auth/me (Bearer)
-    A->>F: verifyIdToken(token)
-    F-->>A: uid, email
-    A->>D: SELECT * FROM users WHERE firebase_uid = ?
-    D-->>A: perfil, role, active
-    alt activo
-        A-->>C: 200 { user }
-    else inactivo
-        A-->>C: 403 ACCOUNT_DISABLED
+    C->>A: POST /api/auth/login { email, password }
+    A->>D: SELECT * FROM users WHERE email = ?
+    D-->>A: password_hash, role, active
+    alt credenciales válidas y activo
+        A->>D: INSERT auth_tokens (jti, sha256)
+        A-->>C: 200 { user } + cookies
+    else inválidas
+        A-->>C: 401 INVALID_CREDENTIALS
     end
+    C->>A: GET /api/auth/me (cookie access_token)
+    A->>D: SELECT token y usuario
+    A-->>C: 200 { user }
 ```
 
 ### 6.4. `CU-05` — Disponibilidad y solicitud de turno
@@ -735,7 +712,7 @@ sequenceDiagram
 
 | ID | Actor | Objetivo | Precondiciones | Flujo principal | Excepciones | Postcondiciones | Endpoints |
 |---|---|---|---|---|---|---|---|
-| `CU-03` | Admin | Crear usuario privilegiado | Admin autenticado; email libre | Crea Firebase user → inserta MySQL → si falla, compensa | Email duplicado, Firebase caído | Usuario operativo | `POST /users` |
+| `CU-03` | Admin | Crear usuario privilegiado | Admin autenticado; email libre | Valida datos, hashea contraseña e inserta en MySQL | Email duplicado, datos inválidos | Usuario operativo | `POST /users` |
 | `CU-04` | Cliente / admin | Gestionar mascotas | Usuario activo; ownership | Lista, crea, edita o da de baja lógica | Mascota ajena, turnos futuros | Mascota actualizada/inactiva | `/pets` |
 | `CU-06` | Recepción | Crear/confirmar turno | Turno no solapado | Elige cliente/mascota/vet/fecha; crea `confirmed` | Solapamiento, fecha inválida | Turno visible en agenda | `POST /appointments` |
 | `CU-09` | Vet / recepción / admin | Eliminar tratamiento | Tratamiento existente y en alcance | `DELETE /treatments/:id`; borra pagos, sesiones y tratamiento en transacción | Error de DB | Tratamiento y datos asociados eliminados | `DELETE /treatments/:id` |
@@ -761,7 +738,7 @@ sequenceDiagram
 
 **Alternativos:** si el hash no cambió, responde `200` sin reescribir; si el cliente envía `If-None-Match`, la descarga responde `304`.  
 **Excepciones:** `413 PHOTO_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`, `422 INVALID_IMAGE`, `403 FORBIDDEN`, `404 NOT_FOUND`.  
-**Postcondiciones:** la foto queda disponible para web y Android; Firestore no cambia.  
+**Postcondiciones:** la foto queda disponible para la web.  
 **Endpoints:** `PUT /api/pets/:id/photo`, `GET /api/pets/:id/photo`, `DELETE /api/pets/:id/photo`.
 
 ---
@@ -772,8 +749,8 @@ sequenceDiagram
 
 | Principio | Aplicación en PataSana |
 |---|---|
-| Cliente-servidor | React y Android son clientes; la API concentra reglas y acceso a MySQL |
-| Stateless | Cada request lleva su Bearer token; el servidor no guarda sesión entre requests |
+| Cliente-servidor | React es el cliente; la API concentra reglas y acceso a MySQL |
+| Stateless | Cada request se autentica con la cookie JWT; el servidor no guarda sesión en memoria |
 | Interfaz uniforme | Recursos en plural, métodos HTTP estándar, JSON, códigos HTTP coherentes |
 | Recursos y colecciones | `/pets`, `/appointments`, `/treatments`, `/payments`, `/users` |
 | Identificadores | IDs numéricos en la URL (`/pets/:id`) |
@@ -781,9 +758,9 @@ sequenceDiagram
 | Cache | Los JSON no se cachean; `GET /pets/:id/photo` usa `ETag` y `Cache-Control: private` |
 | Jerarquía | Subrecursos justificados: `/pets/:id/photo`, `/pets/:id/history`, `/veterinarians/:id/availability` |
 | Acciones | Se evitan endpoints de acción: cancelar es `PATCH status`; la foto se reemplaza con `PUT` |
-| Versionado | Se usa `/api` sin versión por alcance académico y por la base Android ya decidida. Si se requiere, se adopta `/api/v1` con política de deprecación. |
+| Versionado | Se usa `/api` sin versión por alcance académico. Si se requiere, se adopta `/api/v1` con política de deprecación. |
 
-**Justificación de `/api` sin versión:** el equipo ya fijó `http://10.0.2.2:3000/api/` para Android y la documentación usa `/api`. Introducir `/api/v1` obligaría a cambiar ambos clientes sin un beneficio académico concreto. El versionado se documenta como evolución futura, no como requisito de esta entrega.
+**Justificación de `/api` sin versión:** la documentación y el frontend usan `/api`. Introducir `/api/v1` obligaría a cambiar el cliente sin un beneficio académico concreto. El versionado se documenta como evolución futura, no como requisito de esta entrega.
 
 ### 7.2. Capas y responsabilidades
 
@@ -793,10 +770,10 @@ sequenceDiagram
 | `controllers/` | Traducir HTTP ↔ servicio: leer `req`, llamar al servicio, elegir status y respuesta | Reglas de dominio, transacciones o consultas SQL |
 | `services/` | Casos de uso, autorización de ownership, transacciones, coordinación de repositorios y reglas | Formatear HTTP o construir SQL crudo |
 | `repositories/` | SQL parametrizado, mapeo fila → DTO, paginación y filtros | Reglas de negocio o respuestas HTTP |
-| `domain/` | Reglas puras: solapamiento, horarios, transiciones, saldo, errores de dominio | Depender de Express, MySQL o Firebase |
+| `domain/` | Reglas puras: solapamiento, horarios, transiciones, saldo, errores de dominio | Depender de Express o MySQL |
 | `validators/` | Esquemas de entrada (tipos, formatos, longitudes, enums) | Consultar la base o decidir permisos |
 | `middlewares/` | Autenticación, autorización por rol, CSRF, validación, request ID y errores | Lógica de un recurso específico |
-| `config/` | Variables de entorno, pool MySQL, Firebase Admin, constantes | Lógica de negocio |
+| `config/` | Variables de entorno, pool MySQL, constantes | Lógica de negocio |
 | `utils/` | Fechas, dinero, paginación, mapeos auxiliares | Acceso a datos |
 
 **Principio de dependencia:** `routes → controllers → services → repositories`. `services` puede usar `domain`, `validators` no conoce `services`, `domain` no conoce a nadie. Los repositorios no se llaman entre sí.
@@ -807,7 +784,7 @@ sequenceDiagram
 flowchart LR
     A[Request HTTP] --> B[requestId + logging]
     B --> C[CORS / Helmet / body limit]
-    C --> E[authenticate]
+    C --> E[authenticateWeb]
     E --> F[authorize por rol]
     F --> G[validate params/query/body]
     G --> H[controller]
@@ -828,7 +805,6 @@ backend/
 ├── README.md
 ├── AUTH.md
 ├── database.md
-├── firebase_auth.md
 ├── script.sql
 ├── .env.example
 ├── .gitignore
@@ -839,7 +815,6 @@ backend/
 │   ├── config/
 │   │   ├── env.js
 │   │   ├── db.js
-│   │   ├── firebase.js
 │   │   └── constants.js
 │   ├── routes/
 │   │   ├── index.js
@@ -950,7 +925,7 @@ backend/
 | Payments | `payments.service` | `payments.repository` | Pagos parciales y saldo |
 | Reports | `reports.service` | `reports.repository` | Métricas y balance |
 | Config | `config.service` | — | Constantes públicas |
-| Health | `health.service` | — | DB y Firebase |
+| Health | `health.service` | - | DB |
 
 ### 7.6. Reglas de diseño para evitar duplicación
 
@@ -968,13 +943,13 @@ backend/
 ### 8.1. Base URL y headers
 
 - Base: `http://localhost:3000/api` (demo local).
-- Android emulador: `http://10.0.2.2:3000/api/`.
 - `Content-Type: application/json; charset=utf-8` en requests con body.
 - `Content-Type: multipart/form-data` en `PUT /pets/:id/photo`.
 - `Accept: application/json`; `Accept: image/jpeg` en la descarga de foto.
-- `Authorization: Bearer <firebase-id-token>` en endpoints protegidos.
+- Cookie `access_token` HttpOnly en endpoints protegidos.
+- `X-CSRF-Token` en escrituras web.
 - `X-Request-Id` se devuelve en todas las respuestas; si el cliente lo envía, se respeta un valor válido.
-- No se usan cookies de sesión. No se usa `withCredentials`.
+- El frontend usa `withCredentials` para enviar y recibir cookies.
 
 ### 8.2. Envelope de éxito
 
@@ -1060,7 +1035,7 @@ Eliminación lógica: `204 No Content`, sin body.
 | `415 Unsupported Media Type` | La foto no es JPEG | Archivo PNG/SVG/GIF |
 | `422 Unprocessable Content` | Body bien formado pero inválido semánticamente | Duración no múltiplo de 30; imagen corrupta |
 | `500 Internal Server Error` | Error inesperado | Fallo no controlado |
-| `503 Service Unavailable` | MySQL o Firebase no disponible | Health check falla |
+| `503 Service Unavailable` | MySQL no disponible | Health check falla |
 
 **Criterio 400 vs 422:** 400 es un problema de forma (JSON roto, tipo incorrecto, path param inválido); 422 es un problema de regla/valor (duración 25, fecha pasada, email con formato inválido).  
 **Criterio 403 vs 404:** 403 cuando el recurso existe y el rol no permite la operación; 404 cuando el recurso está fuera del alcance del usuario para no revelar su existencia (por ejemplo, mascota de otro cliente).
@@ -1115,9 +1090,7 @@ Los IDs son `BIGINT UNSIGNED` en MySQL y se exponen como números JSON. Para est
 | `DELETE /pets/:id/photo` | Sí | Repetir deja la foto en `NULL` |
 | `POST /appointments` | No | Cada POST crea un turno; el solapamiento evita duplicados exactos |
 | `POST /payments` | No | Cada POST crea un pago; el saldo evita exceder |
-| `POST /auth/register-profile` | Sí por diseño | Si el UID ya existe, devuelve el perfil existente |
-
-No se implementa `Idempotency-Key` en esta versión. Para el registro de perfil, la idempotencia se resuelve por `firebase_uid`.
+No se implementa `Idempotency-Key` en esta versión.
 
 ### 8.9. CORS
 
@@ -1151,73 +1124,67 @@ En producción, `CORS_ORIGIN` es una lista separada por comas.
 
 ### 9.1. Modelo de seguridad
 
-PataSana usa **Firebase Authentication** como proveedor de identidad y **MySQL** como fuente de verdad del perfil, rol y estado. La API no emite JWT propios. El **Firebase ID Token** es el access token.
+PataSana usa **JWT propio** como mecanismo de autenticación web y **MySQL** como fuente de verdad del perfil, rol y estado. La API emite el JWT al iniciar sesión y lo envía en una cookie HttpOnly.
 
 ```mermaid
 sequenceDiagram
-    participant C as Cliente web / Android
-    participant F as Firebase Auth
+    participant C as Cliente web
     participant A as Express API
     participant D as MySQL
 
-    C->>F: Login email/password
-    F-->>C: ID Token (JWT firmado)
-    C->>A: Request + Authorization: Bearer <token>
-    A->>F: admin.auth().verifyIdToken(token)
-    F-->>A: uid, email, exp, aud, iss
-    A->>D: SELECT id, role, active FROM users WHERE firebase_uid = ?
-    D-->>A: perfil
-    alt usuario activo
-        A->>A: autorización por rol y ownership
-        A-->>C: 200/201
-    else inactivo o sin perfil
-        A-->>C: 403/404
-    end
+    C->>A: POST /api/auth/login { email, password }
+    A->>D: SELECT usuario por email
+    D-->>A: password_hash, role, active
+    A->>D: INSERT auth_tokens (jti, sha256)
+    A-->>C: 200 { user } + Set-Cookie access_token / csrf_token
+    C->>A: Request con cookie access_token
+    A->>D: SELECT token y usuario
+    A->>A: autorización por rol y ownership
+    A-->>C: 200/201
 ```
 
 ### 9.2. Obtención y envío del token
 
-- Web: `signInWithEmailAndPassword(auth, email, password)` y `await user.getIdToken()`.
-- Android: `FirebaseAuth.getInstance().signInWithEmailAndPassword(...)` y `user.getIdToken(false)`.
-- El SDK renueva el token automáticamente. Si la API responde `401 TOKEN_EXPIRED`, el cliente fuerza `getIdToken(true)` y reintenta una vez.
-- El token se envía en `Authorization: Bearer <token>`. No se guarda en MySQL ni en logs.
+- El cliente envía email y contraseña a `POST /api/auth/login`.
+- La API valida bcrypt y emite un JWT firmado.
+- El JWT viaja en la cookie `access_token` con `HttpOnly`.
+- El navegador la envía automáticamente en cada request a `/api`.
+- El cliente no lee ni guarda el access token.
+- Para escrituras, el cliente envía `X-CSRF-Token` leyendo la cookie `csrf_token`.
 
 ### 9.3. Verificación en Express
 
 ```js
-// config/firebase.js
-import admin from 'firebase-admin';
-
-admin.initializeApp({
-  credential: admin.credential.applicationDefault(),
-  projectId: process.env.FIREBASE_PROJECT_ID,
+// middlewares/auth.js
+const token = req.cookies?.[env.cookie.accessName];
+const decoded = jwt.verify(token, env.jwt.secret, {
+  algorithms: ['HS256'],
+  issuer: env.jwt.issuer,
+  audience: env.jwt.audience,
 });
-
-export default admin;
 ```
 
-```js
-// middlewares/authenticate.js
-const decoded = await admin.auth().verifyIdToken(token);
-// decoded.uid, decoded.email, decoded.email_verified
-```
+Luego se valida:
 
-`verifyIdToken` valida firma, emisor, audiencia y expiración. `checkRevoked = true` agrega una consulta a Firebase por request y detecta tokens revocados; para esta demo se usa `false` por rendimiento y se confía en `users.active` de MySQL. Si se requiere revocación inmediata, se activa en operaciones sensibles.
+- `decoded.token_type === 'web'`.
+- `decoded.jti` y `decoded.sub`.
+- Existencia del token en `auth_tokens`.
+- `stored.token_hash === sha256(token)`.
+- Usuario activo en MySQL.
 
 ### 9.4. Middleware de autenticación
 
 Pasos:
 
-1. Leer `Authorization`; si falta o no empieza con `Bearer `, `401 UNAUTHORIZED`.
-2. Verificar el token con Firebase Admin.
-3. Si el token es inválido/expirado, `401 INVALID_TOKEN` / `401 TOKEN_EXPIRED`.
-4. Buscar el usuario por `firebase_uid`.
-5. Si no existe, `404 PROFILE_NOT_FOUND`.
-6. Si `active=false`, `403 ACCOUNT_DISABLED`.
-7. Adjuntar `req.user = { id, firebaseUid, email, role, active }`.
-8. Continuar.
-
-**Excepción controlada:** `POST /api/auth/register-profile` usa un middleware `authenticateFirebaseOnly` que verifica el token y obtiene `uid`/`email`, pero **no exige** que exista el perfil en MySQL (es justamente el endpoint que lo crea). El resto de los endpoints usa `authenticate`, que sí exige perfil y usuario activo.
+1. Leer la cookie `access_token`; si falta, `401 UNAUTHORIZED`.
+2. Verificar firma, emisor, audiencia y expiración.
+3. Si el token es inválido, `401 INVALID_TOKEN`.
+4. Buscar el token por `jti` en `auth_tokens`.
+5. Comparar `token_hash` con `sha256(token)`.
+6. Buscar el usuario por `sub`.
+7. Si `active=false`, `403 ACCOUNT_DISABLED`.
+8. Adjuntar `req.user` y `req.auth = { provider: 'web', jti }`.
+9. Continuar.
 
 **No se confía en** `role`, `userId`, `ownerId` ni `registeredById` enviados en el body.
 
@@ -1248,14 +1215,12 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 |---|---|---|---|---|
 | `GET /config` | P | P | P | P |
 | `GET /health` | P | P | P | P |
-| `POST /auth/register-profile` | ✅ sin perfil | ✅ sin perfil | ✅ sin perfil | ✅ sin perfil |
 | `GET /auth/me` | ✅ | ✅ | ✅ | ✅ |
 | `PATCH /auth/me` | ✅ | ✅ | ✅ | ✅ |
-| `GET /users` | ❌ | ❌ | 🟡 solo clientes | ✅ |
+| `GET /users` | ❌ | 🟡 solo clientes | 🟡 solo clientes | ✅ |
 | `POST /users` | ❌ | ❌ | ❌ | ✅ |
-| `GET /users/:id` | ❌ | ❌ | 🟡 solo clientes | ✅ |
+| `GET /users/:id` | ❌ | 🟡 solo clientes | 🟡 solo clientes | ✅ |
 | `PATCH /users/:id` | ❌ | ❌ | ❌ | ✅ |
-| `POST /users/:id/password-reset` | ❌ | ❌ | ❌ | ✅ |
 | `GET /veterinarians` | ✅ | ✅ | ✅ | ✅ |
 | `GET /veterinarians/:id/availability` | ✅ | ✅ | ✅ | ✅ |
 | `GET /pets` | 🟡 propios | 👁 todos | 👁 todos | 👁 todos |
@@ -1306,41 +1271,35 @@ Cuando el recurso existe pero pertenece a otro usuario, se devuelve `404 NOT_FOU
 
 #### Registro público
 
-1. Cliente crea cuenta en Firebase.
-2. Cliente obtiene ID Token.
-3. `POST /api/auth/register-profile`.
-4. Backend verifica token, toma `uid` y `email` del token.
-5. Inserta `users` con `role='client'`, `active=true`.
-6. Si el `firebase_uid` ya existe, devuelve `200` con el perfil (idempotente).
-7. Si el email ya existe con otro UID, `409 DUPLICATE_EMAIL`.
+1. El cliente envía nombre, apellido, email, contraseña y teléfono a `POST /api/auth/register`.
+2. La API valida los datos y el email libre.
+3. La API hashea la contraseña con bcrypt.
+4. Inserta `users` con `role='client'`, `active=true`.
+5. Devuelve el perfil creado.
+6. El cliente inicia sesión con `POST /api/auth/login`.
 
 #### Creación administrativa
 
-`admin` envía `POST /api/users` con email, nombres, rol y teléfono. La API:
+`admin` envía `POST /api/users` con email, nombres, contraseña, rol y teléfono. La API:
 
-1. Valida rol permitido y email libre en MySQL.
-2. Crea el usuario en Firebase con `admin.auth().createUser({ email, password?, displayName })`.
+1. Valida rol permitido, email libre y contraseña.
+2. Hashea la contraseña con bcrypt.
 3. Inserta el perfil en MySQL.
-4. Si el insert falla, intenta `admin.auth().deleteUser(uid)` como compensación.
-5. Devuelve `201` sin contraseña.
-
-Si no se envía `password`, se genera un link de establecimiento de contraseña con `generatePasswordResetEmail`.
+4. Devuelve `201` sin contraseña.
 
 #### Cambio de rol / desactivación
 
 - Solo admin.
 - `PATCH /api/users/:id` con `role` o `active`.
-- Si `active=false`, se actualiza MySQL y se llama `admin.auth().updateUser(uid, { disabled: true })`.
-- Si `active=true`, se invierte.
+- Si `active=false`, se actualiza MySQL y se revocan las sesiones del usuario.
 - No se puede degradar/desactivar al último admin activo.
 - No se puede cambiar el rol propio.
 
 #### Contraseñas
 
-- El cliente cambia su contraseña con Firebase (`updatePassword`).
-- El admin puede disparar un reset (`POST /users/:id/password-reset`).
-- La API no recibe, no devuelve y no registra contraseñas.
-- La DB tiene `password_hash` para usuarios web y `firebase_uid` para usuarios mobile. No se guardan contraseñas en texto plano.
+- El usuario cambia su contraseña desde el perfil con la contraseña actual.
+- La API no recibe ni devuelve contraseñas en las respuestas.
+- La DB guarda únicamente `password_hash` con bcrypt.
 
 ### 9.9. Validación y prevención de inyección SQL
 
@@ -1378,14 +1337,14 @@ const [rows] = await pool.execute(
   - mapea `ER_ROW_IS_REFERENCED_2` a `409 RESOURCE_IN_USE`;
   - en `NODE_ENV=production`, no devuelve stack;
   - registra `requestId`, ruta, método, status y usuario (sin token ni body sensible).
-- `pino-http` con redacción de `authorization`, `password`, `token`, `firebaseUid` si se considera sensible.
+- `pino-http` con redacción de `authorization`, `password`, `token` y `cookie`.
 - No se loguean emails completos en producción; se usa `userId`.
 
 ### 9.12. Modelo de amenazas
 
 | Amenaza | Mitigación |
 |---|---|
-| Robo de ID Token | HTTPS, expiración corta, no loguear, `checkRevoked` opcional, Firebase revoca |
+| Robo de cookie JWT | HTTPS, expiración corta, `HttpOnly`, no loguear y revocación en `auth_tokens` |
 | IDOR (acceder a recursos ajenos) | Ownership en servicios; 404 para recursos fuera de alcance |
 | Escalada de rol | Rol desde MySQL; solo admin asigna roles; body ignorado |
 | Inyección SQL | Consultas parametrizadas; whitelist de ordenamiento |
@@ -1393,46 +1352,18 @@ const [rows] = await pool.execute(
 | Pago excedido | Transacción + suma de pagos + CHECK de negocio |
 | Enumeración de IDs | 404 para recursos ajenos; IDs no secuenciales no son requisito |
 | CORS mal configurado | Allowlist explícita; sin `*` con credenciales |
-| Fuga de secretos | `.env` y service account fuera de Git; `.gitignore` |
+| Fuga de secretos | `.env` fuera de Git; `.gitignore` |
 | Errores verbosos | Error handler central; sin stack/SQL en producción |
 | Contraseñas en logs | La API nunca las recibe; redacción adicional |
+| CSRF | Cookie `csrf_token` + header `X-CSRF-Token` en escrituras |
 
-### 9.13. Firestore: límites y reglas
-
-Firestore **no** almacena entidades de dominio. Solo datos complementarios:
-
-- Preferencias del usuario.
-- Notificaciones.
-- Configuración visual de la app.
-
-Regla general propuesta:
-
-```js
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{uid}/preferences/{docId} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-    }
-    match /users/{uid}/notifications/{notificationId} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow write: if false; // solo backend/admin
-    }
-  }
-}
-```
-
-La API no proxyfica Firestore en esta versión. Si el backend necesita crear notificaciones, usa Firebase Admin SDK y reglas que impidan escritura directa del cliente. Esto satisface la consigna móvil de “al menos un documento/colección” sin duplicar datos clínicos.
-
-**Fotos de mascotas:** no se guardan en Firestore. Se guardan en MySQL (`pets.photo_*`) y se sirven por `GET /api/pets/:id/photo`. Firestore solo contiene preferencias y notificaciones.
-
-### 9.14. Validación de imágenes de mascotas
+### 9.13. Validación de imágenes de mascotas
 
 La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El campo se llama `photo`.
 
 | Validación | Regla |
 |---|---|
-| Autenticación | Bearer obligatorio |
+| Autenticación | Cookie de sesión obligatoria |
 | Autorización | Dueño o admin |
 | Tamaño | 1 byte–1.048.576 bytes (1 MB) |
 | Tipo | `image/jpeg` |
@@ -1460,7 +1391,7 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 ### 10.0. Convenciones comunes
 
 - Base: `/api`.
-- Todos los endpoints protegidos requieren `Authorization: Bearer <firebase-id-token>`.
+- Todos los endpoints protegidos requieren la cookie `access_token`.
 - Las respuestas JSON usan el envelope de §8.2/§8.3. La descarga de foto es binaria (§8.10).
 - Los IDs de ruta son enteros positivos; si no, `400 INVALID_PATH_PARAM`.
 - Los cuerpos JSON inválidos producen `400 INVALID_JSON`.
@@ -1468,29 +1399,23 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 - Las fechas y horas siguen §8.6.
 - Los errores de negocio usan los códigos del catálogo de §11.4.
 - Los endpoints de listado aceptan paginación, filtros y ordenamiento según §8.5.
-- Ningún endpoint devuelve `firebaseUid` ni contraseñas.
+- Ningún endpoint devuelve `passwordHash` ni contraseñas.
 
 ---
 
 ### 10.1. Autenticación y perfil
 
-#### 10.1.1. Registrar perfil de cliente
+#### 10.1.1. Registro e inicio de sesión web
 
 **Método HTTP:** `POST`  
-**Endpoint:** `/api/auth/register-profile`  
-**Descripción:** crea el perfil de dominio en MySQL para una cuenta de Firebase ya autenticada. El rol asignado es siempre `client`. Es idempotente por `firebase_uid`.
+**Endpoints:** `/api/auth/register` y `/api/auth/login`
 
-**Autenticación:** requerida (Firebase ID Token).  
-**Autorización:** cualquier identidad Firebase válida que todavía no tenga perfil; no requiere rol previo.
+##### Registro
 
-**Parámetros de ruta:** ninguno.
+**Descripción:** crea un usuario web con rol `client` y contraseña bcrypt.
 
-**Query parameters:** ninguno.
-
-**Headers:**
-- `Authorization: Bearer <token>` (obligatorio)
-- `Content-Type: application/json`
-- `Accept: application/json`
+**Autenticación:** pública.  
+**Headers:** `Content-Type: application/json`, `Accept: application/json`.
 
 **Request Body:**
 
@@ -1498,63 +1423,80 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 {
   "firstName": "Juan",
   "lastName": "Pérez",
+  "email": "juan@example.com",
+  "password": "unaClaveSegura123",
   "phone": "3511234567"
 }
 ```
 
 | Campo | Tipo | Obligatorio | Reglas |
 |---|---|---|---|
-| `firstName` | string | Sí | 1–100, se recorta, sin caracteres de control |
-| `lastName` | string | Sí | 1–100, se recorta, sin caracteres de control |
-| `phone` | string | No | ≤ 30, dígitos, `+`, `-`, espacios |
+| `firstName` | string | Sí | 1–100 |
+| `lastName` | string | Sí | 1–100 |
+| `email` | string | Sí | Formato válido, único, ≤ 255 |
+| `password` | string | Sí | 8–72 |
+| `phone` | string | No | ≤ 30 |
 
-**Validaciones:**
-- Token válido; `uid` y `email` se obtienen del token.
-- `email` no puede estar vinculado a otro `firebase_uid`.
-- No se aceptan `email`, `role`, `active` ni `firebaseUid` en el body (`422 FORBIDDEN_FIELD`).
-- Si el perfil ya existe para ese `uid`, se devuelve `200` con el perfil existente.
+**Flujo:**
+1. Validar body.
+2. Verificar email libre en MySQL.
+3. Hashear la contraseña con bcrypt.
+4. Insertar `users` con `role='client'`, `active=true`.
+5. Devolver `201` con el perfil, sin contraseña.
 
-**Flujo de ejecución:**
-1. `authenticate` verifica el token y obtiene `uid`/`email`.
-2. Se busca `users` por `firebase_uid`.
-3. Si existe, se devuelve `200` con el DTO (sin crear nada).
-4. Si no existe, se valida el body.
-5. Se inserta `users` con `role='client'`, `active=true`.
-6. Si hay colisión de email, se revierte y se devuelve `409`.
-7. Se devuelve `201` con el perfil.
+**Errores:** `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`, `500`.
 
-**Respuesta exitosa:** `201 Created` (o `200 OK` si ya existía)
+##### Login
+
+**Descripción:** valida email y contraseña, emite JWT y setea cookies.
+
+**Autenticación:** pública.
+
+**Request Body:**
+
+```json
+{
+  "email": "juan@example.com",
+  "password": "unaClaveSegura123"
+}
+```
+
+**Flujo:**
+1. Buscar usuario por email.
+2. Comparar la contraseña con `password_hash`.
+3. Verificar `active=true`.
+4. Generar `jti` y firmar el JWT.
+5. Guardar `sha256(token)` en `auth_tokens`.
+6. Setear `access_token` y `csrf_token`.
+7. Devolver `{ user, csrfToken }`.
+
+**Respuesta exitosa:** `200 OK`
 
 ```json
 {
   "success": true,
   "data": {
-    "id": 15,
-    "firstName": "Juan",
-    "lastName": "Pérez",
-    "email": "juan@example.com",
-    "phone": "3511234567",
-    "role": "client",
-    "active": true,
-    "createdAt": "2026-11-29T12:00:00.000Z",
-    "updatedAt": "2026-11-29T12:00:00.000Z"
+    "user": {
+      "id": 15,
+      "firstName": "Juan",
+      "lastName": "Pérez",
+      "email": "juan@example.com",
+      "phone": "3511234567",
+      "role": "client",
+      "active": true,
+      "createdAt": "2026-11-29T12:00:00.000Z",
+      "updatedAt": "2026-11-29T12:00:00.000Z"
+    },
+    "csrfToken": "..."
   }
 }
 ```
 
-**Respuestas de error:**
+**Errores:** `401 INVALID_CREDENTIALS`, `403 ACCOUNT_DISABLED`, `422 VALIDATION_ERROR`.
 
-| Código | code | Cuándo |
-|---|---|---|
-| `401` | `UNAUTHORIZED` | Falta el token o el esquema Bearer |
-| `401` | `INVALID_TOKEN` / `TOKEN_EXPIRED` | Token inválido o vencido |
-| `409` | `DUPLICATE_EMAIL` | El email pertenece a otro `firebase_uid` |
-| `422` | `VALIDATION_ERROR` / `FORBIDDEN_FIELD` | Datos inválidos o campos prohibidos |
-| `503` | `SERVICE_UNAVAILABLE` | MySQL o Firebase no disponible |
-
-**Efectos sobre el dominio:** crea un `User` con rol `client`.  
-**Persistencia:** `INSERT INTO users (...) VALUES (...)`; índice único en `firebase_uid` y `email`.  
-**Consideraciones:** la creación de la cuenta Firebase ocurre en el cliente; la API no puede revertirla. La idempotencia permite reintentar si MySQL falló.
+**Efectos:** crea un `User` en el registro y una sesión web en el login.  
+**Persistencia:** `INSERT users`; `INSERT auth_tokens`.  
+**Consideraciones:** el JWT viaja en la cookie `access_token`; la cookie `csrf_token` se usa para escrituras.
 
 ---
 
@@ -1569,14 +1511,14 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
-**Validaciones:** token válido; perfil existente; usuario activo.
+**Validaciones:** cookie válida; perfil existente; usuario activo.
 
 **Flujo de ejecución:**
-1. `authenticate` verifica el token y carga `req.user`.
+1. `authenticateWeb` verifica el JWT y carga `req.user`.
 2. Se devuelve el DTO del usuario.
 
 **Respuesta exitosa:** `200 OK`
@@ -1601,8 +1543,8 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 **Respuestas de error:** `401 UNAUTHORIZED`, `401 INVALID_TOKEN`, `403 ACCOUNT_DISABLED`, `404 PROFILE_NOT_FOUND`, `500 INTERNAL_ERROR`.
 
 **Efectos:** ninguno.  
-**Persistencia:** `SELECT` por `firebase_uid` con `JOIN`/mapeo.  
-**Consideraciones:** si no hay perfil, el cliente debe llamar a `register-profile`.
+**Persistencia:** `SELECT` por `id` con `JOIN`/mapeo.  
+**Consideraciones:** si no hay sesión, el frontend redirige al login.
 
 ---
 
@@ -1617,7 +1559,7 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `X-CSRF-Token`, `Accept`.
 
 **Request Body:**
 
@@ -1637,7 +1579,7 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 Debe enviarse al menos un campo.
 
 **Validaciones:**
-- `email`, `role`, `active`, `firebaseUid` prohibidos (`422 FORBIDDEN_FIELD`).
+- `email`, `role` y `active` prohibidos (`422 FORBIDDEN_FIELD`).
 - No se permiten strings vacíos en nombres.
 - No se puede modificar otro usuario por esta ruta.
 
@@ -1649,7 +1591,7 @@ Debe enviarse al menos un campo.
 
 **Efectos:** modifica `User`.  
 **Persistencia:** `UPDATE` por `id`; `updated_at` automático.  
-**Consideraciones:** el cambio de email se hace en Firebase, no acá.
+**Consideraciones:** el email no se modifica desde esta ruta.
 
 ---
 
@@ -1689,7 +1631,7 @@ Debe enviarse al menos un campo.
 2. Si es receptionist, forzar `role=client`.
 3. Construir `WHERE` parametrizado con filtros.
 4. Ejecutar `COUNT(*)` y `SELECT` paginado.
-5. Mapear a DTO sin `firebaseUid`.
+5. Mapear a DTO sin `passwordHash`.
 
 **Respuesta exitosa:** `200 OK`
 
@@ -1716,7 +1658,7 @@ Debe enviarse al menos un campo.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` con filtros y paginación; índice propuesto `(role, active)`.  
-**Consideraciones:** no se expone `firebaseUid`; el receptionist recibe solo clientes y campos de contacto.
+**Consideraciones:** no se expone `passwordHash`; el receptionist recibe solo clientes y campos de contacto.
 
 ---
 
@@ -1724,14 +1666,14 @@ Debe enviarse al menos un campo.
 
 **Método HTTP:** `POST`  
 **Endpoint:** `/api/users`  
-**Descripción:** crea una cuenta en Firebase y su perfil en MySQL. Solo `admin`.
+**Descripción:** crea una cuenta web y su perfil en MySQL. Solo `admin`.
 
 **Autenticación:** requerida.  
 **Autorización:** `admin`.
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `X-CSRF-Token`, `Accept`.
 
 **Request Body:**
 
@@ -1742,7 +1684,7 @@ Debe enviarse al menos un campo.
   "lastName": "Di Filippo",
   "phone": "3511234567",
   "role": "veterinarian",
-  "password": "123456"
+  "password": "unaClaveSegura123"
 }
 ```
 
@@ -1753,18 +1695,16 @@ Debe enviarse al menos un campo.
 | `lastName` | string | Sí | 1–100 |
 | `phone` | string | No | ≤ 30 |
 | `role` | enum | No | Default `client`; valores permitidos |
-| `password` | string | No | ≥ 6 si se envía; no se almacena ni se devuelve |
+| `password` | string | Sí | 8–72; se guarda con bcrypt y no se devuelve |
 
-**Validaciones:** email único en MySQL y Firebase; rol permitido; password mínima; nombres válidos.
+**Validaciones:** email único en MySQL; rol permitido; password mínima; nombres válidos.
 
 **Flujo:**
 1. Validar body y rol.
 2. Verificar email libre en MySQL.
-3. `admin.auth().createUser({ email, password?, displayName })`.
-4. Insertar perfil en MySQL con `firebase_uid` devuelto.
-5. Si el insert falla, `admin.auth().deleteUser(uid)` (compensación best-effort).
-6. Si no se envió password, enviar email de reset.
-7. Devolver `201`.
+3. Hashear la contraseña con bcrypt.
+4. Insertar el perfil en MySQL.
+5. Devolver `201` sin contraseña.
 
 **Respuesta exitosa:** `201 Created`
 
@@ -1785,11 +1725,11 @@ Debe enviarse al menos un campo.
 }
 ```
 
-**Errores:** `401`, `403 FORBIDDEN`, `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`, `502 FIREBASE_ERROR`, `503 SERVICE_UNAVAILABLE`.
+**Errores:** `401`, `403 FORBIDDEN`, `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`, `500`.
 
-**Efectos:** crea `User` en Firebase y MySQL.  
-**Persistencia:** `INSERT users`; no se guarda password.  
-**Consideraciones:** Firebase y MySQL no comparten transacción; la compensación es explícita. Si el usuario de Firebase ya existía sin perfil, se devuelve `409 FIREBASE_USER_EXISTS` y se indica usar el flujo de vinculación (fuera de alcance).
+**Efectos:** crea `User` en MySQL.  
+**Persistencia:** `INSERT users`; la contraseña se guarda como hash bcrypt.  
+**Consideraciones:** no se crea ninguna cuenta externa; el usuario queda habilitado para login web.
 
 ---
 
@@ -1809,7 +1749,7 @@ Debe enviarse al menos un campo.
 | `id` | entero | > 0 |
 
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -1819,7 +1759,7 @@ Debe enviarse al menos un campo.
 
 **Respuesta exitosa:** `200 OK` con el usuario.
 
-**Errores:** `400 INVALID_PATH_PARAM`, `401`, `403 FORBIDDEN`, `404 NOT_FOUND`, `500`.
+**Errores:** `401`, `403 FORBIDDEN`, `404 NOT_FOUND`, `422 VALIDATION_ERROR`, `500`.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` por PK.  
@@ -1839,7 +1779,7 @@ Debe enviarse al menos un campo.
 **Parámetros de ruta:** `id` entero > 0.
 
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `X-CSRF-Token`, `Accept`.
 
 **Request Body:**
 
@@ -1867,52 +1807,23 @@ Debe enviarse al menos un campo.
 **Validaciones:**
 - No cambiar el rol propio (`409 SELF_ROLE_CHANGE`).
 - No desactivar/degradar al último admin activo (`409 LAST_ADMIN`).
-- Si `active` cambia, sincronizar Firebase (`disabled`).
+- Si `active` cambia, revocar las sesiones del usuario.
 - Si el rol cambia, no se modifican datos históricos.
 
 **Flujo:**
 1. Verificar que el usuario exista.
 2. Aplicar reglas de último admin/rol propio.
 3. `UPDATE users` en MySQL.
-4. Si cambió `active`, `admin.auth().updateUser(uid, { disabled: !active })`.
+4. Si cambió `active=false`, revocar tokens.
 5. Devolver DTO actualizado.
 
 **Respuesta exitosa:** `200 OK` con el usuario.
 
-**Errores:** `400`, `401`, `403`, `404`, `409 LAST_ADMIN`/`SELF_ROLE_CHANGE`, `422`, `502 FIREBASE_ERROR`.
+**Errores:** `401`, `403`, `404`, `409 LAST_ADMIN`/`SELF_ROLE_CHANGE`, `422`, `500`.
 
-**Efectos:** modifica `User` y, opcionalmente, Firebase.  
+**Efectos:** modifica `User` y puede revocar sesiones.  
 **Persistencia:** `UPDATE users`; `updated_at` automático.  
-**Consideraciones:** si Firebase falla después de MySQL, se registra el error y se devuelve `502`; el estado local puede quedar desincronizado y requiere reintento administrativo. Documentar esta compensación.
-
----
-
-#### 10.2.5. Enviar reset de contraseña
-
-**Método HTTP:** `POST`  
-**Endpoint:** `/api/users/:id/password-reset`  
-**Descripción:** envía un email de restablecimiento de contraseña de Firebase al usuario. **(Extensión propuesta de soporte administrativo;** el cliente también puede disparar el reset desde Firebase.)
-
-**Autenticación:** requerida.  
-**Autorización:** `admin`.
-
-**Parámetros de ruta:** `id` entero > 0.  
-**Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
-
-**Request Body:** vacío.
-
-**Validaciones:** usuario existente; email válido en Firebase.
-
-**Flujo:** buscar usuario → `admin.auth().generatePasswordResetEmail(email)` → `204`.
-
-**Respuesta exitosa:** `204 No Content`.
-
-**Errores:** `401`, `403`, `404`, `502 FIREBASE_ERROR`, `503`.
-
-**Efectos:** envía un email; no modifica MySQL.  
-**Persistencia:** ninguna.  
-**Consideraciones:** la API nunca genera ni conoce la nueva contraseña.
+**Consideraciones:** el rol y el estado se leen siempre desde MySQL.
 
 ---
 
@@ -1938,7 +1849,7 @@ Debe enviarse al menos un campo.
 | `active` | boolean | `true` | Clientes solo pueden pedir `true`; admin puede pedir `false`/`all` |
 | `search` | string | — | ≤ 100; nombre/apellido |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -1962,7 +1873,7 @@ Debe enviarse al menos un campo.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` filtrado.  
-**Consideraciones:** no se exponen email, teléfono ni `firebaseUid` a clientes.
+**Consideraciones:** no se exponen email, teléfono ni `passwordHash` a clientes.
 
 ---
 
@@ -2380,7 +2291,8 @@ Debe enviarse al menos un campo.
 **Query parameters:** ninguno.
 
 **Headers:**
-- `Authorization: Bearer <token>`
+- `Cookie: access_token`
+- `X-CSRF-Token`
 - `Content-Type: multipart/form-data`
 - `Accept: application/json`
 
@@ -2462,7 +2374,7 @@ Debe enviarse al menos un campo.
 | `v` | string | — | Cache busting; el servidor lo ignora |
 
 **Headers:**
-- `Authorization: Bearer <token>`
+- `Cookie: access_token`
 - `Accept: image/jpeg`
 - `If-None-Match` (opcional)
 
@@ -3572,7 +3484,7 @@ COMMIT;
 
 **Método HTTP:** `GET`  
 **Endpoint:** `/api/config`  
-**Descripción:** expone constantes no sensibles para que web y Android no dupliquen valores. **(Extensión propuesta** para centralizar el importe base y los horarios.)
+**Descripción:** expone constantes no sensibles para que la web no duplique valores. **(Extensión propuesta** para centralizar el importe base y los horarios.)
 
 **Autenticación:** no requerida.  
 **Autorización:** pública.
@@ -3619,7 +3531,7 @@ COMMIT;
 
 **Método HTTP:** `GET`  
 **Endpoint:** `/api/health`  
-**Descripción:** verifica que la API, MySQL y la inicialización de Firebase estén operativos. **(Extensión de operación;** no es requisito funcional de las consignas, pero facilita la demo y el diagnóstico.)
+**Descripción:** verifica que la API y MySQL estén operativos. **(Extensión de operación;** no es requisito funcional de las consignas, pero facilita la demo y el diagnóstico.)
 
 **Autenticación:** no requerida.  
 **Autorización:** pública.
@@ -3634,8 +3546,7 @@ COMMIT;
 
 **Flujo:**
 1. `SELECT 1` en MySQL.
-2. Verificar que Firebase Admin esté inicializado.
-3. Devolver `200` o `503`.
+2. Devolver `200` o `503`.
 
 **Respuesta exitosa:** `200 OK`
 
@@ -3645,13 +3556,12 @@ COMMIT;
   "data": {
     "status": "ok",
     "db": "up",
-    "firebase": "initialized",
     "timestamp": "2026-11-29T15:00:00.000Z"
   }
 }
 ```
 
-**Errores:** `503 SERVICE_UNAVAILABLE` si DB/Firebase falla.
+**Errores:** `503 SERVICE_UNAVAILABLE` si DB falla.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT 1`.  
@@ -3718,7 +3628,7 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 |---|---|---|---|
 | `400` | `INVALID_JSON` | El cuerpo JSON no es válido. | JSON malformado |
 | `400` | `INVALID_PATH_PARAM` | El identificador no es válido. | ID no numérico/≤ 0 |
-| `401` | `UNAUTHORIZED` | Falta el token de autenticación. | Sin header Bearer |
+| `401` | `UNAUTHORIZED` | Falta la sesión de autenticación. | Sin cookie `access_token` |
 | `401` | `INVALID_TOKEN` | El token no es válido. | Firma/audiencia/emisor |
 | `401` | `TOKEN_EXPIRED` | El token expiró. | `exp` vencido |
 | `403` | `FORBIDDEN` | No tenés permisos para esta operación. | Rol insuficiente |
@@ -3733,8 +3643,6 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `404` | `OWNER_NOT_FOUND` | El dueño no existe. | `ownerId` inválido |
 | `404` | `PHOTO_NOT_FOUND` | La mascota no tiene foto. | `photo_data IS NULL` |
 | `409` | `DUPLICATE_EMAIL` | Ya existe un usuario con ese email. | UNIQUE email |
-| `409` | `DUPLICATE_FIREBASE_UID` | Ya existe un perfil para esa cuenta. | UNIQUE uid |
-| `409` | `FIREBASE_USER_EXISTS` | La cuenta de Firebase ya existe. | Admin create |
 | `409` | `SLOT_OVERLAP` | El horario ya está ocupado. | Solapamiento |
 | `409` | `INVALID_STATE_TRANSITION` | El cambio de estado no está permitido. | Transición inválida |
 | `409` | `APPOINTMENT_HAS_PAYMENTS` | No se puede cancelar un turno con pagos. | Pagos existentes |
@@ -3774,8 +3682,7 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `422` | `EMAIL_IMMUTABLE` | El email no se modifica desde la API. | PATCH user |
 | `422` | `OWNER_IMMUTABLE` | El dueño de la mascota no se modifica. | PATCH pet |
 | `500` | `INTERNAL_ERROR` | Ocurrió un error inesperado. | No controlado |
-| `502` | `FIREBASE_ERROR` | Error al comunicarse con Firebase. | Admin SDK |
-| `503` | `SERVICE_UNAVAILABLE` | El servicio no está disponible. | DB/Firebase caído |
+| `503` | `SERVICE_UNAVAILABLE` | El servicio no está disponible. | DB caída |
 
 ### 11.5. Middleware central de errores
 
@@ -3843,7 +3750,7 @@ Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `4
 - **Engine:** InnoDB.
 - **Charset:** `utf8mb4`, collation `utf8mb4_unicode_ci`.
 - **Base:** `patasana`.
-- **Script canónico:** `backend/script.sql`. No usar el `script.sql` del Parcial 2 (esquema incompatible: `roles`, `password_hash`, IDs `INT`, sin `firebase_uid` y sin `duration_minutes`).
+- **Script canónico:** `backend/script.sql`. No usar el `script.sql` del Parcial 2 (esquema incompatible: `roles`, `password_hash`, IDs `INT` y sin `duration_minutes`).
 - **Bases existentes:** `script.sql` usa `CREATE TABLE IF NOT EXISTS`; si la base `patasana` ya fue creada con otro esquema, ejecutar el script no la convierte. Hay que recrearla o aplicar una migración explícita.
 - **Historial:** no tiene tabla; se deriva.
 
@@ -3854,8 +3761,7 @@ Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `4
 | Columna | Tipo | Restricciones |
 |---|---|---|
 | `id` | `BIGINT UNSIGNED` | PK, autoincremental |
-| `firebase_uid` | `VARCHAR(128)` | NULL, UNIQUE; mobile |
-| `password_hash` | `VARCHAR(255)` | NULL; web, bcrypt |
+| `password_hash` | `VARCHAR(255)` | NOT NULL; bcrypt |
 | `first_name` | `VARCHAR(100)` | NOT NULL |
 | `last_name` | `VARCHAR(100)` | NOT NULL |
 | `email` | `VARCHAR(255)` | NOT NULL, UNIQUE |
@@ -3866,7 +3772,7 @@ Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `4
 | `created_at` | `TIMESTAMP` | default CURRENT_TIMESTAMP |
 | `updated_at` | `TIMESTAMP` | ON UPDATE CURRENT_TIMESTAMP |
 
-El usuario debe tener `password_hash` o `firebase_uid`. El CHECK `chk_users_auth_method` lo exige. Un usuario puede tener ambos.
+Todos los usuarios tienen `password_hash`.
 
 #### `auth_tokens`
 
@@ -3884,7 +3790,7 @@ El usuario debe tener `password_hash` o `firebase_uid`. El CHECK `chk_users_auth
 | `user_agent` | `VARCHAR(255)` | NULL |
 | `ip` | `VARCHAR(45)` | NULL |
 
-Solo se guardan sesiones web. Los Firebase ID Tokens mobile no se almacenan.
+Se guardan únicamente las sesiones web.
 
 #### `pets`
 
@@ -3995,7 +3901,6 @@ CONSTRAINT chk_appointments_schedule CHECK (
 
 | Índice | Tabla | Uso |
 |---|---|---|
-| `uq_users_firebase_uid` | users | Autenticación |
 | `uq_users_email` | users | Unicidad |
 | `idx_pets_owner_id` | pets | Mascotas por dueño |
 | `idx_pets_active` | pets | Filtros |
@@ -4114,14 +4019,17 @@ INSERT INTO payments (...);
 COMMIT;
 ```
 
-#### 12.4.6. Alta de usuario (Firebase + MySQL)
+#### 12.4.6. Alta de usuario web
 
-No es una transacción de MySQL. El flujo es una **saga**:
+```sql
+START TRANSACTION;
 
-1. Crear usuario en Firebase.
-2. Insertar perfil en MySQL.
-3. Si el insert falla, eliminar el usuario de Firebase (best effort).
-4. Si la compensación falla, registrar el UID huérfano para revisión administrativa.
+-- 1. Validar email libre.
+-- 2. Hashear la contraseña con bcrypt.
+-- 3. Insertar el perfil en MySQL.
+
+COMMIT;
+```
 
 #### 12.4.7. Actualización de foto
 
@@ -4218,7 +4126,7 @@ El saldo no se almacena. Se calcula en cada consulta para evitar desincronizaci�
 - **Migraciones futuras:** `db/migrations/NNN_descripcion.sql`, aplicadas con un runner simple (`scripts/db-setup.js`) o manualmente en Workbench.
 - **Migración ya prevista:** los `ALTER TABLE` comentados en `script.sql` para agregar `duration_minutes` a una base existente.
 - **Migración de foto en `pets`:** columnas `photo_*` y CHECK de consistencia. El bloque está comentado en `script.sql` para bases existentes. No se crea una tabla nueva.
-- **Migración de autenticación:** `users.firebase_uid` nullable, `password_hash`, `email_verified` y tabla `auth_tokens`. El bloque está comentado en `script.sql` para bases existentes.
+- **Migración de autenticación:** `password_hash`, `email_verified` y tabla `auth_tokens`. El bloque está comentado en `script.sql` para bases existentes.
 
 ```sql
 ALTER TABLE pets
@@ -4241,7 +4149,7 @@ ALTER TABLE pets
   );
 ```
 
-- **Seed demo:** `scripts/seed-demo.js` (propuesto) crea usuarios en Firebase y datos MySQL. No se ejecuta en producción.
+- **Seed demo:** `seed.sql` crea usuarios y datos MySQL de demostración. No se ejecuta en producción.
 - **Reset local:** un script `db/reset.sql` con `DROP DATABASE` es útil en desarrollo, pero debe estar claramente marcado como destructivo y nunca ejecutarse en producción.
 
 ### 12.8. Usuario de base de datos para la API
@@ -4260,38 +4168,7 @@ La API no necesita `CREATE`, `ALTER`, `DROP` ni permisos globales. Las migracion
 
 ## 13. Integraciones y servicios externos
 
-### 13.1. Firebase Authentication / Admin SDK
-
-| Aspecto | Definición |
-|---|---|
-| Propósito | Identidad, credenciales, ID Token, alta administrativa, desactivación, reset |
-| Protocolo | HTTPS / SDK |
-| Datos enviados | Token en verificación; email/rol en alta; `disabled` en desactivación |
-| Datos recibidos | `uid`, email, claims estándar |
-| Autenticación | Service account de Firebase Admin |
-| Errores | `auth/invalid-id-token`, `auth/user-not-found`, `auth/email-already-exists` |
-| Timeout | Configurar timeout de red del SDK; si falla, `503`/`502` |
-| Reintentos | Lecturas de token: reintento limitado; altas: no reintentar a ciegas para evitar duplicados |
-| Seguridad | Service account fuera de Git; no se registran tokens |
-
-**Comportamiento si Firebase no está disponible:** los endpoints que solo leen MySQL y no verifican token nuevo podrían seguir operando durante la vigencia de tokens ya verificados en caché, pero `authenticate` depende de `verifyIdToken`. Si Firebase no responde, se devuelve `503 SERVICE_UNAVAILABLE` y no se autoriza. Es preferible denegar que aceptar identidades no verificadas.
-
-### 13.2. Firestore
-
-| Aspecto | Definición |
-|---|---|
-| Propósito | Preferencias y notificaciones complementarias |
-| Protocolo | SDK cliente / Admin SDK |
-| Datos | `users/{uid}/preferences`, notificaciones |
-| Autenticación | Firebase Auth del cliente; Admin SDK para backend |
-| Errores | `permission-denied`, `unavailable` |
-| Timeout | SDK cliente |
-| Reintentos | SDK de Firestore |
-| Seguridad | Reglas por UID; no datos de dominio |
-
-La API **no** expone endpoints de Firestore en esta versión. Si en el futuro se implementan notificaciones, el backend puede escribir con Admin SDK y el cliente solo leer.
-
-### 13.3. MySQL
+### 13.1. MySQL
 
 | Aspecto | Definición |
 |---|---|
@@ -4303,9 +4180,9 @@ La API **no** expone endpoints de Firestore en esta versión. Si en el futuro se
 | Errores | Mapeo de códigos MySQL a errores de API |
 | Seguridad | Usuario con permisos mínimos; consultas parametrizadas |
 
-### 13.4. Servicios no integrados
+### 13.2. Servicios no integrados
 
-No se integran pasarelas de pago, laboratorios, email transaccional propio ni almacenamiento externo de archivos. Firebase envía los emails de reset. La foto de mascota se guarda en MySQL y se sirve por la API; no se sube a Firebase Storage, S3 ni filesystem.
+No se integran pasarelas de pago, laboratorios, email transaccional propio ni almacenamiento externo de archivos. La foto de mascota se guarda en MySQL y se sirve por la API; no se sube a S3 ni filesystem.
 
 ---
 
@@ -4317,7 +4194,7 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 | Escalabilidad | API stateless; se puede escalar horizontalmente; MySQL es el límite principal. Si las fotos crecen, se migra a Storage detrás del mismo endpoint |
 | Mantenibilidad | Capas explícitas, DTOs centralizados, reglas de dominio puras, lint/format |
 | Modularidad | Un módulo por recurso; servicios y repositorios separados |
-| Seguridad | JWT web, Firebase mobile, roles en MySQL, ownership, Helmet, CORS, CSRF, SQL parametrizado y validación de imágenes |
+| Seguridad | JWT web, roles en MySQL, ownership, Helmet, CORS, CSRF, SQL parametrizado y validación de imágenes |
 | Disponibilidad | Health check, graceful shutdown, pool de conexiones, manejo de errores |
 | Consistencia | Transacciones en turnos, tratamientos y pagos; bloqueo de agenda; foto en una sola fila |
 | Observabilidad | Request ID, logs estructurados, errores correlacionados, sin PII/tokens |
@@ -4348,7 +4225,6 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 - **HTTP:** `supertest`.
 - **Cobertura:** `c8` (opcional).
 - **Base de datos de test:** `patasana_test`, creada desde `script.sql`.
-- **Firebase:** se inyecta un verificador falso en tests; no se llama a Firebase real.
 
 ### 15.2. Matriz de pruebas
 
@@ -4445,7 +4321,7 @@ Se ejecuta contra una DB de test con el índice y el bloqueo reales. No se simul
 - La foto se sube, descarga, cachea con `ETag` y se borra.
 - Los listados no incluyen `photo_data`.
 - El health check detecta DB caída.
-- Los tests de autenticación no llaman a Firebase real.
+- Los tests de autenticación usan JWT y cookies, sin servicios externos.
 
 ---
 
@@ -4457,8 +4333,6 @@ Se ejecuta contra una DB de test con el índice y el bloqueo reales. No se simul
 - npm.
 - MySQL 8.0.16+ (local: 9.1.0 de WAMP).
 - MySQL Workbench.
-- Proyecto Firebase con Email/Password habilitado.
-- Service account de Firebase.
 - Git.
 
 ### 16.2. Variables de entorno
@@ -4484,12 +4358,6 @@ BCRYPT_ROUNDS=12
 COOKIE_SECURE=false
 COOKIE_SAME_SITE=lax
 
-FIREBASE_PROJECT_ID=
-FIREBASE_CLIENT_EMAIL=
-FIREBASE_PRIVATE_KEY=
-# Alternativa recomendada en local:
-# GOOGLE_APPLICATION_CREDENTIALS=C:\ruta\fuera\del\repo\service-account.json
-
 CORS_ORIGIN=http://localhost:5173
 DEFAULT_CONSULTATION_AMOUNT=10000
 SLOT_MINUTES=30
@@ -4500,7 +4368,7 @@ PHOTO_MAX_DIMENSION=4096
 TZ=America/Argentina/Buenos_Aires
 ```
 
-**Seguridad:** `.env` y el service account nunca se commitean. Si se usa `FIREBASE_PRIVATE_KEY`, los saltos de línea se representan con `\n` y se reemplazan al cargar.
+**Seguridad:** `.env` nunca se commitea.
 
 ### 16.3. Puesta en marcha de MySQL
 
@@ -4550,18 +4418,7 @@ Verificación:
 curl http://localhost:3000/api/health
 ```
 
-### 16.5. Firebase
-
-1. Crear/seleccionar el proyecto en Firebase Console.
-2. Authentication → Sign-in method → habilitar Email/Password.
-3. Project settings → Service accounts → generar clave privada.
-4. Guardar el JSON fuera del repo y apuntar `GOOGLE_APPLICATION_CREDENTIALS`.
-5. Registrar la app web para obtener `apiKey`, `authDomain`, `projectId`, etc.
-6. Registrar la app Android y descargar `google-services.json`.
-7. Configurar Firestore en modo producción y aplicar reglas de §9.13.
-8. Agregar `localhost` a los dominios autorizados de Auth.
-
-### 16.6. Web React
+### 16.5. Web React
 
 ```powershell
 cd C:\Users\marco\Desktop\PARCIAL2_DIFILIPPO_PINERUA_VILCA
@@ -4574,46 +4431,25 @@ Para conectar con la API:
 
 ```dotenv
 VITE_API_READY=true
-VITE_API_URL=http://localhost:3000/api
-VITE_FIREBASE_API_KEY=
-VITE_FIREBASE_AUTH_DOMAIN=
-VITE_FIREBASE_PROJECT_ID=
-VITE_FIREBASE_APP_ID=
+VITE_API_BASE_URL=http://localhost:3000/api
+VITE_XSRF_COOKIE_NAME=csrf_token
+VITE_XSRF_HEADER_NAME=X-CSRF-Token
 ```
 
 Cambios necesarios en la web:
 
-- Reemplazar el login mock/`POST /auth/login` por Firebase client SDK.
-- Agregar `apiClient` con `Authorization: Bearer` y unwrap del envelope.
-- Configurar proxy de Vite o base URL absoluta.
+- Reemplazar el login mock por `POST /auth/login` con cookies.
+- Configurar axios con `withCredentials: true` y XSRF.
+- Unwrap del envelope `{ success, data, meta }`.
 - Agregar `durationMinutes` a la agenda y corregir el slot de 17:30.
 - No enviar `status`, `amount` ni `notes` desde el cliente al crear turnos.
 - Agregar `POST /payments` en la UI de recepción/admin.
 - Consumir disponibilidad en lugar de descargar todos los turnos.
 - Agregar foto de mascota: input JPEG, compresión a 800 px/200 KB, `PUT /pets/:id/photo`.
-- Mostrar la foto con `fetch` + Blob URL y `Authorization`; guardar caché por `photoSha256`.
+- Mostrar la foto con la cookie de sesión y caché por `photoSha256`.
 - Enviar `DELETE /pets/:id/photo` cuando el usuario quite la foto.
 
-### 16.7. Android
-
-No existe proyecto PataSana. Cuando se cree:
-
-- `BASE_URL = http://10.0.2.2:3000/api/`.
-- `INTERNET` en `AndroidManifest.xml`.
-- `android:usesCleartextTraffic="true"` en debug (o network security config).
-- `google-services.json`.
-- Retrofit + Gson/Moshi; Firebase Auth; Firestore solo preferencias/notificaciones; Glide.
-- Login y registro mobile con Firebase Authentication en Java.
-- Interceptor que agrega `Authorization: Bearer <Firebase ID Token>` desde `FirebaseAuth`.
-- No usar `/api/auth/login` ni `/api/auth/register` de Express desde Android.
-- `POST /api/auth/register-profile` para crear o vincular el perfil MySQL.
-- Manejo de `401` con refresh de token.
-- Subida de foto con `@Multipart @PUT("pets/{id}/photo")`.
-- Visualización con `GlideUrl` y header `Authorization`; cache por `photoSha256`.
-- No usar `pet_images` en Firestore para PataSana.
-- Toasts y extras entre Activities.
-
-### 16.8. Usuarios demo
+### 16.6. Usuarios demo
 
 Los mocks actuales tienen 4 usuarios con contraseña `123456`:
 
@@ -4624,90 +4460,47 @@ Los mocks actuales tienen 4 usuarios con contraseña `123456`:
 | `recepcion@patasana.com` | `receptionist` | Gianluca Vilca |
 | `admin@patasana.com` | `admin` | Admin PataSana |
 
-Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El seed propuesto lo automatiza. **No son credenciales reales de producción.**
+Para la demo hay que crear esas cuentas en MySQL. El `seed.sql` lo automatiza. **No son credenciales reales de producción.**
 
-### 16.9. Operación y troubleshooting
+### 16.7. Operación y troubleshooting
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| `401 INVALID_TOKEN` | Token vencido o proyecto Firebase incorrecto | Refrescar token; verificar `projectId` |
+| `401 INVALID_TOKEN` | Cookie vencida o token revocado | Volver a iniciar sesión |
 | `403 ACCOUNT_DISABLED` | `users.active=false` | Reactivar en admin |
-| `404 PROFILE_NOT_FOUND` | Cuenta Firebase sin perfil | Llamar `register-profile` |
+| `403 CSRF_INVALID` | Falta `X-CSRF-Token` | Leer cookie `csrf_token` y enviar header |
 | `409 SLOT_OVERLAP` | Horario ocupado | Refrescar disponibilidad |
-| `503 SERVICE_UNAVAILABLE` | MySQL/Firebase caído | Ver health check/logs |
-| CORS error | Origen no permitido | Agregar a `CORS_ORIGINS` |
-| Android no conecta | `localhost` en emulador | Usar `10.0.2.2` |
-| Android cleartext bloqueado | HTTP sin permiso | Configurar debug network security |
+| `503 SERVICE_UNAVAILABLE` | MySQL caído | Ver health check/logs |
+| CORS error | Origen no permitido | Agregar a `CORS_ORIGIN` |
 
 ---
 
 ## 17. Matriz de trazabilidad académica
 
-> **Estado:** evalúa el **sistema completo**, no solo este documento. `api.md` especifica; la API tiene autenticación dual y ABM de mascotas implementados, pero la app Android no existe. Por eso la mayoría de los requisitos figuran como parcialmente cumplidos o pendientes. No se marca "cumplido" solo por estar documentado.
+> **Estado:** evalúa el **sistema completo**, no solo este documento. `api.md` especifica; la API tiene autenticación web, usuarios, mascotas, tratamientos, turnos, pagos y reportes implementados. El frontend está en proceso de integración. No se marca "cumplido" solo por estar documentado.
 
 ### 17.1. Plataformas de Desarrollo (`Final.pdf`)
 
 | Parcial | Requisito de la consigna | Sección de api.md | Funcionalidad / componente | Estado | Evidencia |
 |---|---|---|---|---|---|
-| PD | Crear una API consumible por la app del TP | §7, §10 | API Express con endpoints para todos los recursos | 🟡 Implementada salvo pagos | `src/`; auth, mascotas, tratamientos, turnos y disponibilidad; falta payments |
-| PD | Mínimo dos tipos de usuarios | §4.2, §9.6 | 4 roles y matriz de permisos | ✅ Implementado | Roles y ownership en auth, mascotas, tratamientos y turnos |
-| PD | Seguridad de endpoints restringidos con access token | §9 | JWT web + Firebase ID Token + roles | ✅ Implementado | Middlewares de auth, CSRF y autorización |
-| PD | Datos del frontend gestionados por la API | §8, §10, §16.6 | Contratos y migración de la web | ❌ Pendiente | Web en mocks (`VITE_API_READY=false`) |
-| PD | Separación frontend/backend | §7, §16 | Tres repos: web, API, Android | 🟡 Parcialmente cumplido | Backend implementado; `frontend/` vacío |
-| PD | Frontend de cursada funcionando y mejorado | §16.6 | Web React existente | 🟡 Parcialmente cumplido | Web funciona en mocks; no contra API |
+| PD | Crear una API consumible por la app del TP | §7, §10 | API Express con endpoints para todos los recursos | ✅ Implementada | `src/`; auth, usuarios, mascotas, tratamientos, turnos, pagos y reportes |
+| PD | Mínimo dos tipos de usuarios | §4.2, §9.6 | 4 roles y matriz de permisos | ✅ Implementado | Roles y ownership en auth, usuarios, mascotas, tratamientos, turnos y pagos |
+| PD | Seguridad de endpoints restringidos con access token | §9 | JWT web + roles | ✅ Implementado | Middlewares de auth, CSRF y autorización |
+| PD | Datos del frontend gestionados por la API | §8, §10, §16.5 | Contratos y migración de la web | 🟡 Parcial | Auth y mascotas en integración; el resto sigue en mocks |
+| PD | Separación frontend/backend | §7, §16 | Dos repos: web y API | ✅ Implementado | `frontend/` y `backend/` separados |
+| PD | Frontend de cursada funcionando y mejorado | §16.5 | Web React existente | 🟡 Parcial | Web funciona en mocks; integración en curso |
 | PD | Documento con nombre del proyecto y grupo | §19 | Documento de entrega | ❌ Pendiente | No existe en el repo |
-| PD | Carpetas `frontend/` y `backend/` o URLs | §7.4, §19 | Repos GitHub | 🟡 Parcialmente cumplido | URLs existen; contenido incompleto |
-| PD | Demo con todos los integrantes | §16 | Guion de demo y usuarios | ❌ Pendiente | Sin API/Android funcionando |
-| PD | El código solo no alcanza: hay que demostrar | §16 | Demo local | ❌ Pendiente | Requiere implementación |
-
-### 17.2. Aplicaciones Móviles (`26.2-am-final.pdf`)
-
-| Parcial | Requisito de la consigna | Sección de api.md | Funcionalidad / componente | Estado | Evidencia |
-|---|---|---|---|---|---|
-| AM | Repo GitHub con nombre `final-am-ac...` | §16.7 | Repo Android | ❌ Pendiente | No existe repo móvil |
-| AM | Repo público y colaborador `sergiomedinaio` | — | Configuración GitHub | ❌ Pendiente | No verificable; no hay repo |
-| AM | Entrega por DvPanel 24 h antes | — | Documento de entrega | ❌ Pendiente | No existe |
-| AM | Varias pantallas con navegación | §10 | API para pantallas | ❌ Pendiente (app) | API especificada; app no existe |
-| AM | Informe por pantalla y flujo | — | Documento móvil | ❌ Pendiente | No existe |
-| AM | ConstraintLayout | — | Layouts Android | ❌ Pendiente | No hay app |
-| AM | LinearLayout vertical/horizontal | — | Layouts Android | ❌ Pendiente | No hay app |
-| AM | Button y TextView | — | UI Android | ❌ Pendiente | No hay app |
-| AM | Contenido real + imágenes | §10.4.7–10.4.9, §12.2 | `pets.photo_*` + endpoints binarios | ❌ Pendiente (app) | API/DB especificadas; app no existe |
-| AM | Eventos | — | UI Android | ❌ Pendiente | No hay app |
-| AM | Comportamiento dinámico | §10 | CRUD de mascotas/turnos | ❌ Pendiente (app) | API lista para CRUD |
-| AM | Datos en variables de la Activity | — | UI Android | ❌ Pendiente | No hay app |
-| AM | Pasaje de datos entre Activities | §10 | IDs de mascota/turno | ❌ Pendiente (app) | API devuelve IDs |
-| AM | Firebase Auth (al menos login) | §9 | Login Firebase | ❌ Pendiente (app) | API verifica tokens; app no existe |
-| AM | Firestore con al menos un documento | §9.13, §13.2 | Preferencias/notificaciones | ❌ Pendiente | Sin reglas/configuración |
-| AM | Registro de usuario (para 10) | §10.1.1 | `register-profile` | ❌ Pendiente (app) | API especificada |
-| AM | Firestore collection (para 10) | §9.13 | Colección de preferencias/notificaciones | ❌ Pendiente | Sin configuración |
-| AM | Diseño y usabilidad (para 10) | — | UI Android | ❌ Pendiente | No hay app |
-| AM | Uso apropiado de clases (para 10) | — | Arquitectura Android | ❌ Pendiente | No hay app |
-| AM | Descarga de imágenes desde URL (para 10) | §10.4.8, §8.10 | Glide + `GET /pets/:id/photo` | ❌ Pendiente | Endpoint y `ETag` especificados; app no existe |
-| AM | Contenido desde URL con librería (para 10) | §13 | Retrofit/Glide | ❌ Pendiente | No hay app |
-| AM | Toasts (para 10) | — | UI Android | ❌ Pendiente | No hay app |
-| AM | Recursos strings/dimens/colors (para 10) | — | Recursos Android | ❌ Pendiente | No hay app |
-| AM | Interacciones con base de datos (para 10) | §10 | CRUD vía API/Firestore | ❌ Pendiente | API especificada |
-| AM | Conventional commits (para 10) | — | Historial Android | ❌ Pendiente | No hay repo |
-| AM | Extras para envío de paquetes (para 10) | — | Intents Android | ❌ Pendiente | No hay app |
-| AM | Arquitectura/Maps/DB local (opcional) | — | Extras | ❌ Pendiente | No hay app |
-| AM | Cada integrante en la mesa y con cambios | — | GitHub/defensa | ❌ Pendiente | Repos nuevos solo con commits de Marcos |
-| AM | Equipos de 2 integrantes | — | Modalidad | ⚠️ Decisión externa | PDF pide 2; el equipo tiene 3 con autorización no evidenciada |
+| PD | Carpetas `frontend/` y `backend/` o URLs | §7.4, §19 | Repos GitHub | 🟡 Parcial | URLs existen; contenido en migración |
+| PD | Demo con todos los integrantes | §16 | Guion de demo y usuarios | ❌ Pendiente | Sin integración completa |
+| PD | El código solo no alcanza: hay que demostrar | §16 | Demo local | ❌ Pendiente | Requiere integración final |
 
 ### 17.3. Riesgos de pérdida de puntos
 
 | Riesgo | Impacto | Acción |
 |---|---|---|
-| La API todavía no tiene pagos | Medio: falta un módulo de negocio | Implementar pagos y reportes |
-| No hay app Android | Alto: AM no cumple el mínimo | Crear repo y app |
-| Repos nuevos solo con commits de Marcos | Alto: AM exige cambios de cada integrante | Distribuir tareas y commits |
-| Nombre del repo móvil y 3 integrantes | Medio: hasta -2 puntos por nombre | Confirmar con el docente |
-| Firebase sin configurar | Alto: no hay login real | Crear proyecto y credenciales |
-| Web en mocks | Alto: PD exige datos vía API | Migrar la web |
-| `frontend/` vacío | Medio: entrega incompleta | Copiar el código del Parcial 2 |
+| Web todavía en mocks | Alto: PD exige datos vía API | Completar la integración del frontend |
 | Documento de entrega ausente | Alto: DvPanel/entrega | Redactar documento e informe |
-| App Android no consume la foto | Medio: AM pierde “imágenes desde URL” | Implementar Glide contra `GET /pets/:id/photo` |
-| Falta de tests | Medio: calidad y defensa | Implementar pruebas críticas |
+| Falta de tests de integración | Medio: calidad y defensa | Implementar pruebas críticas |
 
 ### 17.4. Criterios para aspirar a la máxima calificación
 
@@ -4720,18 +4513,7 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 - La separación frontend/backend debe ser real y visible en repos o carpetas.
 - La demo debe incluir a los tres integrantes y un recorrido funcional completo.
 
-**Aplicaciones Móviles:**
-
-- Repo con el nombre exacto, público y con `sergiomedinaio` como colaborador.
-- Varias pantallas navegables, con layouts ConstraintLayout y LinearLayout, Button y TextView.
-- Contenido real con imágenes, eventos, comportamiento dinámico y datos que persisten en la Activity.
-- Pasaje de datos entre Activities con extras.
-- Firebase Auth (login; registro para 10) y Firestore con al menos un documento (colección para 10).
-- Recursos de strings/dimens/colors, Toasts, Glide para imágenes desde URL, Retrofit para la API.
-- Conventional commits y cambios significativos de cada integrante.
-- Informe por pantalla y defensa individual.
-
-`api.md` habilita los flujos de datos, pero **no reemplaza** la app Android ni la demo del frontend. La máxima calificación exige que ambos clientes existan y funcionen.
+`api.md` habilita los flujos de datos, pero **no reemplaza** la demo del frontend. La máxima calificación exige que la web consuma la API y que el recorrido funcional sea demostrable.
 
 ---
 
@@ -4745,9 +4527,8 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 - [x] Hay manejo central de errores.
 - [x] Hay validación en capas.
 - [x] Hay transacciones para turnos y tratamientos, incluido el borrado de pagos asociados.
-- [x] Hay idempotencia documentada para registro de perfil.
 - [x] Hay versionado justificado (sin versión en esta etapa).
-- [ ] Implementación del módulo de pagos (pendiente).
+- [x] Implementación del módulo de pagos.
 
 ### 18.2. Checklist de dominio
 
@@ -4759,7 +4540,6 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 - [x] Casos de uso principales y secundarios.
 - [x] Flujos alternativos y excepciones.
 - [x] Historial derivado, sin tabla duplicada.
-- [x] Límite Firestore/MySQL documentado.
 
 ### 18.3. Checklist de endpoints
 
@@ -4776,8 +4556,8 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 
 ### 18.4. Checklist de seguridad
 
-- [x] Autenticación Firebase documentada.
-- [x] Verificación con Admin SDK.
+- [x] Autenticación web JWT documentada.
+- [x] Cookies HttpOnly y CSRF.
 - [x] Roles desde MySQL.
 - [x] Ownership en servicios.
 - [x] Matriz de permisos.
@@ -4786,8 +4566,6 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 - [x] Secretos fuera de Git.
 - [x] Errores y logs seguros.
 - [x] Validación de imágenes (JPEG, 1 MB, magic bytes, dimensiones).
-- [x] Firestore con reglas propuestas y sin fotos de mascotas.
-- [ ] Configuración real de Firebase (pendiente).
 
 ### 18.5. Checklist de persistencia
 
@@ -4799,19 +4577,17 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 - [x] Columnas `photo_*` en `pets` y CHECK de consistencia.
 - [x] Migración de `duration_minutes`.
 - [x] Migración de foto en `pets`.
-- [x] Seed demo propuesto.
+- [x] Seed demo en `seed.sql`.
 - [ ] Script ejecutado y verificado en MySQL (pendiente).
 
 ### 18.6. Checklist académico
 
 - [x] Requisitos de PD mapeados.
-- [x] Requisitos de AM mapeados.
 - [x] Riesgos de puntaje identificados.
 - [x] Decisiones justificadas.
 - [x] Vacíos explicitados.
 - [x] Separación documentado/implementado/pendiente.
-- [ ] API implementada y demostrable (pendiente).
-- [ ] App Android implementada (pendiente).
+- [ ] API demostrable end-to-end (pendiente).
 - [ ] Frontend migrado (pendiente).
 - [ ] Documento de entrega (pendiente).
 
@@ -4819,15 +4595,15 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 
 1. `npm run dev` levanta en `localhost:3000`.
 2. `GET /api/health` devuelve `200`.
-3. Los endpoints de autenticación, mascotas, tratamientos, turnos y disponibilidad están implementados con envelope JSON y foto binaria. Pagos queda pendiente.
-4. Firebase Auth funciona con los 4 usuarios demo.
+3. Los endpoints de autenticación, usuarios, mascotas, tratamientos, turnos, disponibilidad, pagos y reportes están implementados con envelope JSON.
+4. El login web funciona con los usuarios demo.
 5. La matriz de permisos se cumple en tests.
 6. La concurrencia de turnos está probada.
 7. Los pagos parciales y el saldo están probados.
 8. La foto se sube, descarga con `ETag` y se borra.
 9. Los listados no incluyen `photo_data`.
 10. `npm test` pasa en verde.
-11. La web y Android consumen la API sin mocks.
+11. La web consume la API sin mocks.
 12. `api.md` se mantiene sincronizado con el código.
 
 ---
@@ -4836,37 +4612,44 @@ Para la demo con Firebase hay que crear esas cuentas y sus perfiles MySQL. El se
 
 ### 19.1. Ejemplos cURL
 
-> Reemplazar `<TOKEN>` por un Firebase ID Token real. No pegar tokens en repositorios.
+> Las requests web usan cookies. Guardar cookies con `-c cookies.txt` y enviarlas con `-b cookies.txt`. Para escrituras, extraer `csrf_token` y enviar `X-CSRF-Token`.
 
-**Registro de perfil**
+**Registro web**
 
 ```bash
-curl -X POST http://localhost:3000/api/auth/register-profile \
-  -H "Authorization: Bearer <TOKEN>" \
+curl -X POST http://localhost:3000/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"firstName":"Juan","lastName":"Pérez","phone":"3511234567"}'
+  -d '{"firstName":"Juan","lastName":"Pérez","email":"juan@example.com","password":"unaClaveSegura123","phone":"3511234567"}'
+```
+
+**Login**
+
+```bash
+curl -c cookies.txt -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@patasana.com","password":"Admin1234"}'
 ```
 
 **Perfil propio**
 
 ```bash
-curl http://localhost:3000/api/auth/me \
-  -H "Authorization: Bearer <TOKEN>"
+curl -b cookies.txt http://localhost:3000/api/auth/me
 ```
 
 **Subir foto de mascota**
 
 ```bash
-curl -X PUT http://localhost:3000/api/pets/3/photo \
-  -H "Authorization: Bearer <TOKEN>" \
+CSRF=$(awk '$6 == "csrf_token" {print $7}' cookies.txt)
+
+curl -b cookies.txt -X PUT http://localhost:3000/api/pets/3/photo \
+  -H "X-CSRF-Token: $CSRF" \
   -F "photo=@luna.jpg;type=image/jpeg"
 ```
 
 **Descargar foto**
 
 ```bash
-curl http://localhost:3000/api/pets/3/photo \
-  -H "Authorization: Bearer <TOKEN>" \
+curl -b cookies.txt http://localhost:3000/api/pets/3/photo \
   -H "Accept: image/jpeg" \
   -o luna.jpg
 ```
@@ -4874,15 +4657,16 @@ curl http://localhost:3000/api/pets/3/photo \
 **Disponibilidad**
 
 ```bash
-curl "http://localhost:3000/api/veterinarians/2/availability?date=2026-12-02&durationMinutes=30" \
-  -H "Authorization: Bearer <TOKEN>"
+curl -b cookies.txt "http://localhost:3000/api/veterinarians/2/availability?date=2026-12-02&durationMinutes=30"
 ```
 
 **Crear turno (cliente)**
 
 ```bash
-curl -X POST http://localhost:3000/api/appointments \
-  -H "Authorization: Bearer <TOKEN>" \
+CSRF=$(awk '$6 == "csrf_token" {print $7}' cookies.txt)
+
+curl -b cookies.txt -X POST http://localhost:3000/api/appointments \
+  -H "X-CSRF-Token: $CSRF" \
   -H "Content-Type: application/json" \
   -d '{
     "petId": 3,
@@ -4897,8 +4681,8 @@ curl -X POST http://localhost:3000/api/appointments \
 **Registrar pago (recepción)**
 
 ```bash
-curl -X POST http://localhost:3000/api/payments \
-  -H "Authorization: Bearer <TOKEN>" \
+curl -b cookies.txt -X POST http://localhost:3000/api/payments \
+  -H "X-CSRF-Token: $CSRF" \
   -H "Content-Type: application/json" \
   -d '{"appointmentId":101,"amount":5000,"method":"cash"}'
 ```
@@ -4906,8 +4690,7 @@ curl -X POST http://localhost:3000/api/payments \
 **Reporte**
 
 ```bash
-curl "http://localhost:3000/api/reports/summary?from=2026-11-01&to=2026-11-29" \
-  -H "Authorization: Bearer <TOKEN>"
+curl -b cookies.txt "http://localhost:3000/api/reports/summary?from=2026-11-01&to=2026-11-29"
 ```
 
 ### 19.2. Datos de demostración
@@ -4922,52 +4705,46 @@ Los mocks actuales contienen:
 | Tratamientos | 6 |
 | Pagos | 25 |
 
-El seed propuesto (`scripts/seed-demo.js`) debe:
+El seed (`seed.sql`) debe:
 
-1. Crear los 4 usuarios en Firebase si no existen.
-2. Insertar sus perfiles MySQL con `firebase_uid`.
-3. Insertar mascotas, turnos, tratamientos y pagos de forma idempotente.
-4. Respetar las reglas de duración y no solapamiento.
-5. Subir al menos una foto JPEG para probar `PUT/GET /pets/:id/photo`.
-6. No ejecutarse en producción.
+1. Crear los 4 usuarios web en MySQL.
+2. Insertar mascotas, turnos, tratamientos y pagos de forma idempotente.
+3. Respetar las reglas de duración y no solapamiento.
+4. Subir al menos una foto JPEG para probar `PUT/GET /pets/:id/photo`.
+5. No ejecutarse en producción.
 
 ### 19.3. Registro de decisiones
 
 | ID | Decisión | Estado | Justificación |
 |---|---|---|---|
-| `D-01` | Web JWT propio; mobile Firebase ID Token | Adoptada | Doble autenticación acordada |
-| `D-02` | Roles en MySQL, sin custom claims | Confirmada | Fuente de verdad única |
-| `D-03` | Base `/api` sin versión | Confirmada | Decisión Android y alcance |
-| `D-04` | Envelope uniforme | Adoptada | Consistencia web/Android |
+| `D-01` | Autenticación web con JWT propio | Adoptada | Único mecanismo de identidad |
+| `D-02` | Roles en MySQL | Confirmada | Fuente de verdad única |
+| `D-03` | Base `/api` sin versión | Confirmada | Alcance académico |
+| `D-04` | Envelope uniforme | Adoptada | Consistencia del frontend |
 | `D-05` | Express 5 + mysql2 + Zod | Adoptada | Stack mínimo y actual |
 | `D-06` | Sin ORM | Adoptada | Transparencia SQL/académica |
 | `D-07` | Disponibilidad por endpoint | Confirmada | Privacidad del cliente |
 | `D-08` | Bloqueo del veterinario en transacción | Adoptada | Evita doble reserva |
 | `D-09` | Fechas pasadas solo staff | Adoptada | Registros históricos |
 | `D-10` | Pagos parciales con tope | Confirmada | Modelo documentado |
-| `D-11` | Foto binaria JPEG en `pets` (`photo_*`) + endpoint | Adoptada | Simple, compartida y sin Firestore |
-| `D-12` | Seed demo con Firebase Admin | Propuesta | Demo real |
-| `D-13` | Firestore solo preferencias/notificaciones | Confirmada | No duplicar dominio |
-| `D-14` | Sin Docker; MySQL local | Confirmada | Restricción del equipo |
+| `D-11` | Foto binaria JPEG en `pets` (`photo_*`) + endpoint | Adoptada | Simple y compartida |
+| `D-12` | Seed demo con `seed.sql` | Confirmada | Demo local |
+| `D-13` | Sin Docker; MySQL local | Confirmada | Restricción del equipo |
 
 ### 19.4. Referencias
 
 - `README.md` — alcance funcional y arquitectura general.
 - `database.md` - modelo relacional, `duration_minutes`, columnas de foto y `auth_tokens`.
-- `firebase_auth.md` - flujo de autenticación mobile.
-- `AUTH.md` - implementación de autenticación web JWT y mobile Firebase.
+- `AUTH.md` - implementación de autenticación web JWT.
 - `script.sql` — esquema físico canónico.
 - `consignas/Final.pdf` — consigna de Plataformas de Desarrollo.
-- `consignas/26.2-am-final.pdf` — consigna de Aplicaciones Móviles.
 - `PARCIAL2_DIFILIPPO_PINERUA_VILCA` — web React y contratos esperados.
-- `parcial-1-am-acn4av-difilippo-pinerua-vilca` — referencia Android de Firebase/Toasts/Intents.
 
 ### 19.5. Documentos que deben mantenerse sincronizados
 
 - `README.md`: alcance funcional y reglas generales.
 - `database.md`: tablas, columnas y restricciones.
-- `firebase_auth.md`: identidad mobile y límites de Firestore.
-- `AUTH.md`: contrato implementado de autenticación web/mobile.
+- `AUTH.md`: contrato implementado de autenticación web.
 - `script.sql`: esquema físico canónico.
 - `frontend/README.md`: contrato de consumo desde la web.
 
@@ -4979,7 +4756,8 @@ Si cambia el esquema, actualizar `database.md` y `script.sql`. Si cambia el cont
 |---|---|---|
 | 1.0 | 29/11/2026 | Especificación inicial completa |
 | 1.1 | 29/11/2026 | Foto de mascota en `pets` con BLOB, SHA-256 y endpoints `PUT/GET/DELETE` |
-| 1.2 | 30/11/2026 | Implementación inicial de auth web JWT y mobile Firebase |
+| 1.2 | 30/11/2026 | Implementación inicial de auth web JWT |
+| 1.3 | 04/12/2026 | Ajuste de la documentación a la arquitectura web-only |
 
 ---
 

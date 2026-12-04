@@ -1,6 +1,6 @@
 # PataSana — Sistema de gestión veterinaria
 
-> Aplicación integral para la gestión de una clínica veterinaria, compuesta por una aplicación web, una aplicación móvil Android y una API REST centralizada.
+> Aplicación integral para la gestión de una clínica veterinaria, compuesta por una aplicación web y una API REST centralizada.
 
 **Trabajo Integrador — Instituto Da Vinci**  
 **Integrantes:** Marcos Di Filippo · Daniela Piñerua · Gianluca Vilca
@@ -11,26 +11,23 @@
 
 **PataSana** es un sistema de gestión para una clínica veterinaria. Su objetivo es centralizar la información y las operaciones habituales de la clínica en una única plataforma, facilitando la administración de clientes, mascotas, turnos, tratamientos, historiales clínicos y pagos.
 
-El sistema contará con dos aplicaciones cliente independientes:
+El sistema contará con una aplicación cliente web:
 
 - **Aplicación web:** desarrollada con React. Está orientada al uso desde computadoras y ofrece interfaces de gestión adaptadas a cada rol.
-- **Aplicación móvil:** desarrollada de forma nativa para Android con Java y Android Studio. Permitirá acceder a las funcionalidades correspondientes desde un teléfono.
 
-Ambas aplicaciones consumirán una **API REST** (interfaz HTTP que permite que distintos sistemas intercambien información) centralizada. La API será responsable de aplicar las reglas del negocio, consultar y modificar la base de datos y controlar los permisos.
+La aplicación consumirá una **API REST** (interfaz HTTP que permite que distintos sistemas intercambien información) centralizada. La API será responsable de aplicar las reglas del negocio, consultar y modificar la base de datos y controlar los permisos.
 
-La autenticación tendrá dos mecanismos. La **web** usará un JWT propio emitido por Express. **Android** usará **Firebase Authentication**. MySQL almacenará perfiles, hashes bcrypt, roles y sesiones web. Firebase administrará la identidad mobile.
-
-De esta manera, las dos aplicaciones compartirán el mismo backend y la misma información. Una operación realizada desde la web deberá reflejarse también en la aplicación móvil, y viceversa.
+La autenticación será exclusivamente web. La API emitirá un JWT propio y lo enviará en una cookie HttpOnly. Las contraseñas se guardarán con bcrypt y las sesiones se registrarán en MySQL.
 
 ## 2. Objetivos del proyecto
 
 - Desarrollar un sistema que permita gestionar las operaciones principales de una clínica veterinaria.
-- Ofrecer una experiencia de uso desde web y dispositivos Android.
+- Ofrecer una experiencia de uso web.
 - Centralizar los datos del negocio en una única base de datos relacional.
-- Implementar JWT web y Firebase Authentication mobile.
+- Implementar autenticación web con JWT y contraseñas bcrypt.
 - Diferenciar las funcionalidades disponibles según el rol del usuario.
-- Evitar duplicar reglas de negocio en los dos clientes: las validaciones y permisos importantes se resolverán en la API.
-- Mantener una arquitectura desacoplada, donde las aplicaciones cliente se comuniquen con el backend mediante endpoints REST.
+- Evitar duplicar reglas de negocio en el frontend: las validaciones y permisos importantes se resolverán en la API.
+- Mantener una arquitectura desacoplada, donde la aplicación web se comunique con el backend mediante endpoints REST.
 
 ## 3. Alcance funcional
 
@@ -211,7 +208,6 @@ Las siguientes reglas definen el comportamiento esperado de las funcionalidades 
 ### 4.1. Usuarios y roles
 
 - Cada usuario de la aplicación tendrá un perfil propio en la base de datos.
-- Cada perfil estará vinculado a una cuenta de Firebase Authentication mediante su `firebase_uid`.
 - Los roles posibles son `client`, `veterinarian`, `receptionist` y `admin`.
 - El registro público, cuando esté habilitado, creará usuarios con rol `client`.
 - Un usuario no podrá asignarse a sí mismo un rol privilegiado enviando un valor desde la aplicación.
@@ -223,7 +219,7 @@ Las siguientes reglas definen el comportamiento esperado de las funcionalidades 
 - Cada mascota tendrá un único dueño registrado.
 - Un cliente solo podrá consultar y gestionar sus propias mascotas.
 - El personal veterinario y los roles administrativos accederán a las mascotas según sus permisos.
-- Cada mascota puede tener una foto JPEG. La foto se guarda en MySQL, no en Firestore.
+- Cada mascota puede tener una foto JPEG. La foto se guarda en MySQL.
 - El cliente dueño o un administrador pueden subir, reemplazar o borrar la foto.
 - El cliente dueño, el veterinario, la recepción y el administrador pueden ver la foto.
 - Las mascotas relacionadas con turnos o tratamientos no deben eliminarse físicamente si eso implica perder información histórica. Se priorizará la desactivación cuando corresponda.
@@ -278,47 +274,31 @@ Las siguientes reglas definen el comportamiento esperado de las funcionalidades 
 
 ## 5. Arquitectura general
 
-PataSana tendrá tres componentes principales:
+PataSana tendrá dos componentes principales:
 
 ```text
-┌────────────────────────┐       ┌────────────────────────┐
-│     Aplicación Web     │       │   Aplicación Android   │
-│                        │       │                        │
-│      React + Vite      │       │     Java + Android     │
-│                        │       │        Studio          │
-└───────────┬────────────┘       └───────────┬────────────┘
-            │                                │
-            │       HTTPS / REST API          │
-            └───────────────┬────────────────┘
-                            │
-                 ┌──────────▼──────────┐
-                 │     Backend API     │
-                 │   Node.js + Express │
-                 │                     │
-                 │ Autenticación       │
-                 │ Autorización        │
-                 │ Reglas de negocio   │
-                 │ Acceso a datos      │
-                 └───────┬───────┬─────┘
-                         │       │
-                ┌────────▼───┐   │
-                │   MySQL    │   │
-                │            │   │
-                │ Datos del  │   │
-                │  negocio   │   │
-                └────────────┘   │
-                                 │
-                       ┌─────────▼─────────┐
-                       │ Firebase Admin SDK│
-                       │ Verificación de   │
-                       │ Firebase ID Token │
-                       └─────────┬─────────┘
-                                 │
-                       ┌─────────▼─────────┐
-                       │ Firebase Auth     │
-                       │ Identidad y       │
-                       │ credenciales      │
-                       └───────────────────┘
+┌────────────────────────┐
+│     Aplicación Web     │
+│                        │
+│      React + Vite      │
+└───────────┬────────────┘
+            │
+            │  HTTPS / REST API
+            │
+┌───────────▼────────────┐
+│      Backend API       │
+│   Node.js + Express    │
+│                        │
+│ Autenticación JWT      │
+│ Autorización por rol   │
+│ Reglas de negocio      │
+│ Acceso a datos         │
+└───────────┬────────────┘
+            │
+┌───────────▼────────────┐
+│         MySQL          │
+│  Datos de la clínica   │
+└────────────────────────┘
 ```
 
 ### 5.1. Aplicación web
@@ -333,20 +313,7 @@ PataSana tendrá tres componentes principales:
 
 La aplicación web existente constituye la base de esta parte del proyecto. Su organización funcional y sus pantallas deberán adaptarse a la nueva arquitectura desacoplada.
 
-### 5.2. Aplicación móvil Android
-
-- Tecnología: Android Studio y Java.
-- Interfaz nativa mediante layouts XML.
-- Navegación entre Activities y/o componentes de interfaz según la organización de la aplicación.
-- Consumo de la misma API REST utilizada por la web, mediante Retrofit.
-- Uso de Firebase Authentication para iniciar y mantener la sesión.
-- Uso de Glide para la carga de imágenes cuando corresponda.
-- Interfaz y navegación adaptadas a dispositivos móviles.
-- La aplicación no se conectará directamente a MySQL.
-
-La aplicación móvil implementará los flujos funcionales necesarios para que los usuarios puedan realizar desde Android las operaciones que les correspondan por rol.
-
-### 5.3. Backend y API REST
+### 5.2. Backend y API REST
 
 - Tecnología prevista: Node.js y Express.
 - Expondrá endpoints HTTP para las funcionalidades del sistema.
@@ -358,15 +325,15 @@ La aplicación móvil implementará los flujos funcionales necesarios para que l
 - Devolverá respuestas JSON con códigos HTTP adecuados.
 - Será la única capa que tendrá acceso directo a la base de datos.
 
-Los dos frontends deberán consumir esta API; no deben implementar reglas de negocio críticas por su cuenta.
+El frontend web deberá consumir esta API; no debe implementar reglas de negocio críticas por su cuenta.
 
-### 5.4. Base de datos MySQL
+### 5.3. Base de datos MySQL
 
 MySQL será la fuente de verdad de los datos del dominio de PataSana.
 
 Las tablas principales serán:
 
-- `users`: perfil del usuario, contraseña web, UID de Firebase, rol y estado.
+- `users`: perfil del usuario, contraseña web, rol y estado.
 - `auth_tokens`: sesiones web con hash de token y revocación.
 - `pets`: mascotas, sus dueños y una foto JPEG opcional.
 - `appointments`: turnos y agenda.
@@ -377,7 +344,7 @@ El historial clínico se obtendrá combinando los turnos completados y los trata
 
 La estructura detallada, los atributos, las relaciones y las restricciones se documentan en `database.md`. El script de creación se encuentra en `script.sql`.
 
-#### 5.4.1. Fotos de mascotas
+#### 5.3.1. Fotos de mascotas
 
 - La foto se guarda en la misma tabla `pets`, en las columnas `photo_data`, `photo_mime`, `photo_size`, `photo_sha256` y `photo_updated_at`.
 - `photo_data` es un `MEDIUMBLOB` con JPEG binario. No se guarda Base64.
@@ -386,24 +353,11 @@ La estructura detallada, los atributos, las relaciones y las restricciones se do
 - La API expone `PUT /api/pets/:id/photo`, `GET /api/pets/:id/photo` y `DELETE /api/pets/:id/photo`.
 - La descarga usa `ETag` y admite `304 Not Modified`.
 - Los listados de mascotas no incluyen `photo_data`; solo metadatos y `photoUrl`.
-- Firestore no almacena fotos de mascotas.
 - La baja lógica de la mascota conserva la foto. Para quitarla, se usa el endpoint `DELETE`.
 
-### 5.5. Autenticación web y mobile
+### 5.4. Autenticación web
 
-PataSana usa **dos mecanismos de autenticación**:
-
-- **Web:** JWT emitido por Express.
-- **Android:** Firebase ID Token emitido por Firebase Authentication.
-
-La API acepta ambos:
-
-- Web: cookie `access_token` HttpOnly y token CSRF.
-- Android: cabecera `Authorization: Bearer <firebase-id-token>`.
-
-El rol y el estado siempre se leen desde MySQL.
-
-**Web:**
+PataSana usa **JWT propio** para autenticar la aplicación web:
 
 - `POST /api/auth/register` crea un cliente web con contraseña bcrypt.
 - `POST /api/auth/login` verifica la contraseña y setea cookies.
@@ -414,18 +368,9 @@ El rol y el estado siempre se leen desde MySQL.
 - No hay refresh token.
 - El cambio de contraseña se hace desde el perfil con la contraseña actual y la nueva dos veces.
 
-**Mobile:**
+El rol y el estado siempre se leen desde MySQL.
 
-- Android hace login y registro con Firebase Authentication.
-- Android envía el Firebase ID Token a la API.
-- La API verifica el token con Firebase Admin SDK.
-- El perfil se busca por `users.firebase_uid`.
-- Si no existe, Android llama `POST /api/auth/register-profile`.
-- Firebase administra la sesión mobile. La API no guarda esos tokens.
-
-**Vinculación:** el admin marca `email_verified` en el usuario web. Firebase debe informar `email_verified = true`. Solo entonces `register-profile` vincula ambos métodos.
-
-**Firestore** queda reservado para preferencias y notificaciones. No se duplican usuarios, mascotas, turnos, tratamientos, pagos ni fotos.
+La cookie `access_token` es HttpOnly. La cookie `csrf_token` es legible por el frontend para enviar el header `X-CSRF-Token`.
 
 La especificación detallada está en `AUTH.md`.
 
@@ -468,15 +413,6 @@ Los detalles de integridad referencial y restricciones se encuentran en `databas
 4. La API crea el usuario con rol `client` y `email_verified = FALSE`.
 5. El usuario inicia sesión con `POST /api/auth/login`.
 
-### 7.1.1. Registro mobile
-
-1. Android crea la cuenta con Firebase Authentication.
-2. Android obtiene el Firebase ID Token.
-3. Android envía el token y el perfil a `POST /api/auth/register-profile`.
-4. La API verifica el token con Firebase Admin.
-5. La API crea el perfil MySQL con `firebase_uid` y rol `client`.
-6. Si el email ya existe en web, la vinculación exige email verificado en web y en Firebase.
-
 ### 7.2. Inicio de sesión web
 
 1. El usuario envía email y contraseña a `POST /api/auth/login`.
@@ -487,16 +423,6 @@ Los detalles de integridad referencial y restricciones se encuentran en `databas
 6. El navegador envía la cookie en cada request.
 7. Las escrituras envían `X-CSRF-Token`.
 8. `POST /api/auth/logout` revoca el token.
-
-### 7.2.1. Inicio de sesión mobile
-
-1. Android inicia sesión con Firebase Authentication.
-2. Android obtiene el Firebase ID Token.
-3. Android envía `Authorization: Bearer <firebase-id-token>`.
-4. La API verifica el token con Firebase Admin.
-5. La API busca el perfil por `firebase_uid`.
-6. La API lee el rol y el estado desde MySQL.
-7. La API procesa la solicitud.
 
 ### 7.3. Solicitud y atención de un turno
 
@@ -532,26 +458,24 @@ Los detalles de integridad referencial y restricciones se encuentran en `databas
 3. El cliente envía `PUT /api/pets/:id/photo`.
 4. La API valida ownership, tipo, tamaño, magic bytes y dimensiones.
 5. La API calcula SHA-256 y guarda la foto en `pets`.
-6. La web o Android consultan `GET /api/pets/:id/photo` con el token.
+6. La web consulta `GET /api/pets/:id/photo` con la sesión autenticada.
 7. La API responde la imagen con `ETag`; si no cambió, responde `304`.
 8. Para quitarla, el dueño o el administrador usan `DELETE /api/pets/:id/photo`.
 
 ## 8. Seguridad y permisos
 
-La seguridad no dependerá únicamente de ocultar botones o pantallas en los frontends.
+La seguridad no dependerá únicamente de ocultar botones o pantallas en el frontend.
 
-- Los endpoints protegidos exigirán cookie JWT web o Firebase ID Token mobile.
-- Para web, el backend verificará firma, emisor, audiencia, expiración y hash del token en `auth_tokens`.
-- Para mobile, el backend verificará el Firebase ID Token mediante Firebase Admin SDK.
+- Los endpoints protegidos exigirán una cookie JWT web.
+- El backend verificará firma, emisor, audiencia, expiración y hash del token en `auth_tokens`.
 - El backend consultará el usuario en MySQL y comprobará que esté activo.
 - La autorización se resolverá en el backend según el rol almacenado en MySQL.
 - El backend verificará la propiedad de los recursos: por ejemplo, un cliente solo podrá acceder a sus mascotas y a la información asociada a ellas.
 - La foto de una mascota se protege con el mismo ownership: solo el dueño, el personal autorizado o un admin pueden leerla; solo el dueño o un admin pueden cambiarla.
 - No se permitirá que el frontend decida o fuerce su propio rol.
-- Las credenciales de Firebase Admin, el secreto JWT y las contraseñas de la base de datos serán secretos del servidor; nunca se incluirán en el código de React ni en la aplicación Android.
+- El secreto JWT y las contraseñas de la base de datos serán secretos del servidor; nunca se incluirán en el código de React.
 - Los tokens web se guardan como hash SHA-256 en `auth_tokens`; no se guarda el JWT crudo.
 - La cookie web es `HttpOnly` y las escrituras exigen CSRF.
-- Android envía el Firebase ID Token; la API lo verifica con Firebase Admin SDK.
 - Las comunicaciones con el backend deberán realizarse mediante HTTPS en entornos desplegados.
 - Los errores no deberán exponer contraseñas, tokens ni información sensible.
 
@@ -562,21 +486,15 @@ El proyecto contempla la construcción e integración de los siguientes componen
 | Componente | Tecnología | Responsabilidad |
 |---|---|---|
 | Frontend web | React 19 + Vite | Interfaz web y operaciones por rol. |
-| Frontend móvil | Android Studio + Java | Aplicación Android nativa y operaciones por rol. |
 | Backend | Node.js + Express | API REST, reglas de negocio, validaciones y permisos. |
 | Base de datos | MySQL | Persistencia de usuarios de dominio y datos veterinarios. |
 | Autenticación web | Express JWT + bcrypt | Registro, login, cookies HttpOnly, CSRF y sesiones en MySQL. |
-| Autenticación mobile | Firebase Authentication | Registro, login, credenciales e identidad mobile. |
-| Verificación de identidad | Express JWT + Firebase Admin SDK | Validación de JWT web y Firebase ID Tokens mobile. |
-| Datos complementarios | Cloud Firestore | Preferencias y notificaciones, si se implementan en el alcance final. |
 
 ### Entregables funcionales
 
 - Aplicación web operativa.
-- Aplicación móvil Android operativa.
-- API REST compartida por ambas aplicaciones.
+- API REST para la aplicación web.
 - Base de datos MySQL con relaciones y restricciones.
-- Integración de Firebase Authentication.
 - Control de acceso por roles.
 - Gestión de mascotas, turnos, tratamientos, historial clínico y pagos.
 - Gestión de fotos de mascotas con almacenamiento en MySQL.
@@ -592,18 +510,18 @@ Para mantener acotada la primera versión, no se consideran funcionalidades cent
 - Integración con sistemas contables o medios de pago externos.
 - Comercio electrónico o venta de productos veterinarios.
 - Geolocalización y seguimiento de mascotas.
-- Almacenamiento externo de imágenes (Firebase Storage, S3, filesystem). Las fotos se guardan en MySQL.
+- Almacenamiento externo de imágenes (S3, filesystem). Las fotos se guardan en MySQL.
 - Multi-sucursal o administración de varias clínicas independientes.
 
 Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no deben asumirse como requisitos de la primera versión.
 
 ## 11. Criterios generales de implementación
 
-- **Una única fuente de datos:** web y Android consumirán la misma API y trabajarán sobre la misma base MySQL.
+- **Una única fuente de datos:** la web consumirá la API y trabajará sobre la misma base MySQL.
 - **Backend responsable de las reglas:** las validaciones de negocio, autorización y consistencia no dependerán del frontend.
-- **Separación de responsabilidades:** Express JWT administra sesiones web; Firebase Auth administra identidad mobile; MySQL administra dominio, roles, fotos y tokens web hasheados; Firestore se reserva para datos complementarios.
+- **Separación de responsabilidades:** Express JWT administra las sesiones web; MySQL administra dominio, roles, fotos y tokens web hasheados.
 - **Interfaces por rol:** cada perfil visualizará las operaciones que tiene permitidas.
-- **Contratos consistentes:** ambos clientes utilizarán los mismos endpoints, parámetros y estructuras de respuesta.
+- **Contratos consistentes:** el frontend utilizará los endpoints, parámetros y estructuras de respuesta documentados.
 - **Manejo de estados:** las operaciones deberán contemplar carga, éxito, errores y resultados vacíos.
 - **Idioma:** la interfaz y los mensajes de la aplicación estarán en español.
 - **Fechas:** la API utilizará formatos consistentes (preferentemente ISO 8601) y cada cliente los presentará en formato local.
@@ -614,8 +532,7 @@ Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no debe
 
 - `database.md`: documentación del dominio relacional, tablas, atributos, relaciones y restricciones.
 - `script.sql`: script SQL para crear la base de datos y las tablas.
-- `AUTH.md`: implementación de autenticación web JWT y mobile Firebase.
-- `firebase_auth.md`: documentación de Firebase Authentication para Android.
+- `AUTH.md`: implementación de autenticación web con JWT.
 - `api.md`: especificación de la API REST.
 
 Estos documentos complementan este README. Si una decisión técnica cambia, deberán actualizarse de forma consistente.

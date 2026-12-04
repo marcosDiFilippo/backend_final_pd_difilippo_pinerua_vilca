@@ -6,15 +6,13 @@ PataSana es un sistema de gestión para una clínica veterinaria. Permite admini
 
 La base de datos relacional **MySQL** será la fuente de verdad de toda la información propia del negocio.
 
-La autenticación tendrá dos vías:
-- **Web:** contraseña propia con bcrypt y JWT emitido por Express. Las sesiones se guardan en `auth_tokens`.
-- **Mobile:** Firebase Authentication. `users.firebase_uid` vincula el usuario de MySQL con Firebase.
-- Cada usuario de PataSana tendrá un registro en `users`.
-- Un usuario puede tener contraseña web, Firebase UID o ambos.
-- Los roles y el estado de los usuarios se consultan en MySQL. No se confía en un rol enviado por el cliente ni se utiliza Firestore para almacenar permisos.
-- Firestore no almacena usuarios, mascotas, turnos, tratamientos ni pagos.
+La autenticación será exclusivamente web:
 
-Firestore queda reservado para información complementaria y flexible, como preferencias y notificaciones. No se duplicarán allí mascotas, turnos, tratamientos, pagos ni fotos de mascotas.
+- Contraseña propia con bcrypt y JWT emitido por Express.
+- Las sesiones se guardan en `auth_tokens`.
+- Cada usuario de PataSana tendrá un registro en `users`.
+- Todos los usuarios tendrán `password_hash`.
+- Los roles y el estado de los usuarios se consultan en MySQL. No se confía en un rol enviado por el cliente.
 
 ### Roles
 
@@ -33,13 +31,12 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 
 ### 2.1. `users`
 
-**Descripción:** almacena el perfil de cada usuario que participa en PataSana. Un usuario web tiene contraseña propia. Un usuario mobile se vincula con Firebase Authentication. Un usuario puede tener ambos métodos.
+**Descripción:** almacena el perfil de cada usuario que participa en PataSana. Todos los usuarios tienen contraseña web propia.
 
 | Atributo | Tipo | Descripción |
 |---|---|---|
 | `id` | BIGINT UNSIGNED | Identificador interno del usuario. |
-| `firebase_uid` | VARCHAR(128) | UID único de Firebase para usuarios mobile; puede ser nulo. |
-| `password_hash` | VARCHAR(255) | Hash bcrypt para usuarios web; puede ser nulo. |
+| `password_hash` | VARCHAR(255) | Hash bcrypt de la contraseña web. |
 | `first_name` | VARCHAR(100) | Nombre del usuario. |
 | `last_name` | VARCHAR(100) | Apellido del usuario. |
 | `email` | VARCHAR(255) | Correo electrónico del usuario. |
@@ -58,9 +55,7 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 
 **Constraints (restricciones):**
 - `id` es la clave primaria.
-- `firebase_uid` es único, pero puede ser nulo.
-- `password_hash` puede ser nulo.
-- El usuario debe tener `password_hash` o `firebase_uid`; el CHECK `chk_users_auth_method` lo exige.
+- `password_hash` es obligatorio.
 - `email` es obligatorio y único.
 - `email_verified` es obligatorio y por defecto vale `FALSE`.
 - `role` solo admite los cuatro roles definidos.
@@ -68,7 +63,7 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 
 ### 2.1.1. `auth_tokens`
 
-**Descripción:** almacena las sesiones web activas. No almacena tokens mobile. Firebase administra las sesiones mobile.
+**Descripción:** almacena las sesiones web activas.
 
 | Atributo | Tipo | Descripción |
 |---|---|---|
@@ -91,13 +86,6 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - `user_id` referencia `users.id` con `ON DELETE CASCADE`.
 - Se indexan `user_id`, `expires_at` y `revoked_at`.
 - Los tokens vencidos o revocados se eliminan con un job de limpieza.
-
-**Vinculación web/mobile:**
-- El registro web crea `password_hash` y deja `firebase_uid` nulo.
-- El registro mobile crea `firebase_uid` y deja `password_hash` nulo.
-- Si existe un usuario web con el mismo email, el admin debe marcar `email_verified = TRUE`.
-- Firebase debe informar `email_verified = true`.
-- Solo entonces `register-profile` vincula el `firebase_uid` a la fila existente.
 
 ### 2.2. `pets`
 
@@ -148,7 +136,6 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - `photo_sha256` se calcula sobre los bytes y se usa como `ETag` y cache busting.
 - `photo_updated_at` se setea solo al subir o borrar la foto; no usa `ON UPDATE`.
 - La API sirve la foto por `GET /api/pets/:id/photo`. Los listados **no** seleccionan `photo_data`.
-- Firestore no almacena fotos de mascotas.
 - La baja lógica de la mascota conserva la foto. Para quitarla, se usa `DELETE /api/pets/:id/photo`.
 
 ```sql
@@ -240,7 +227,7 @@ Ejemplo:
   fin      = 10:00
 ```
 
-La agenda web puede enviar `start` y `end` a FullCalendar. La agenda Android puede calcular la altura del bloque como:
+La agenda web puede enviar `start` y `end` a FullCalendar y calcular la altura del bloque como:
 
 ```text
 altura = (duration_minutes / 30) * altura_bloque_30_min
@@ -342,6 +329,5 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 - Los importes se almacenan con `DECIMAL`, evitando errores de precisión propios de los tipos de punto flotante.
 - La foto de mascota se guarda en `pets` como BLOB. Las consultas de listado deben seleccionar columnas explícitas y nunca `photo_data`. La única consulta que lee el BLOB es la descarga de la foto.
 - Los tokens web se guardan como hash SHA-256 en `auth_tokens`. No se guarda el JWT crudo.
-- Los tokens mobile no se guardan en MySQL. Firebase administra su emisión, renovación y revocación.
 - `auth_tokens` se limpia periódicamente: tokens vencidos o revocados con más de un día de antigüedad.
 - El historial clínico se consulta combinando los turnos completados y los tratamientos de una mascota; no se almacena información duplicada en una tabla `history`.
