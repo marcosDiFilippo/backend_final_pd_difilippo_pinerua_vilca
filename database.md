@@ -87,7 +87,7 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 
 ### 2.2. `pets`
 
-**Descripción:** almacena las mascotas registradas en la veterinaria, las vincula con su dueño y guarda una foto JPEG opcional.
+**Descripción:** almacena las mascotas registradas en la veterinaria y las vincula con su dueño.
 
 | Atributo | Tipo | Descripción |
 |---|---|---|
@@ -100,11 +100,6 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 | `birth_date` | DATE | Fecha de nacimiento; puede ser nula. |
 | `weight` | DECIMAL(6,2) | Peso en kilogramos; puede ser nulo. |
 | `active` | BOOLEAN | Indica si la mascota se encuentra activa en el sistema. |
-| `photo_data` | MEDIUMBLOB | JPEG binario de la foto; puede ser nulo. Máximo 1 MB. |
-| `photo_mime` | VARCHAR(50) | Tipo de la foto; `image/jpeg`. |
-| `photo_size` | INT UNSIGNED | Tamaño en bytes; 1–1.048.576. |
-| `photo_sha256` | CHAR(64) | SHA-256 hexadecimal de la foto. |
-| `photo_updated_at` | TIMESTAMP | Fecha UTC del último cambio de foto; puede ser nula. |
 | `created_at` | TIMESTAMP | Fecha de creación del registro. |
 | `updated_at` | TIMESTAMP | Fecha de la última modificación. |
 
@@ -120,46 +115,6 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - `weight`, cuando se informa, debe ser mayor que cero.
 - `birth_date`, cuando se informa, no puede ser posterior a la fecha actual.
 - `active` es obligatorio y por defecto vale `TRUE`.
-- La foto es opcional. Si existe, `photo_data`, `photo_mime`, `photo_size`, `photo_sha256` y `photo_updated_at` deben estar completos; si no existe, todos deben ser `NULL`.
-- `photo_mime` debe ser `image/jpeg`.
-- `photo_size` debe estar entre 1 y 1.048.576 bytes.
-- `photo_sha256` debe tener 64 caracteres hexadecimales.
-
-### 2.2.1. Foto de mascota
-
-- La foto se guarda en la **misma fila** de `pets`, no en una tabla aparte.
-- Se almacena como **JPEG binario** en `photo_data` (`MEDIUMBLOB`). No se guarda Base64.
-- El cliente comprime antes de subir: máximo 800 px y 200 KB.
-- El servidor acepta hasta 1 MB y valida tipo, magic bytes y dimensiones.
-- `photo_sha256` se calcula sobre los bytes y se usa como `ETag` y cache busting.
-- `photo_updated_at` se setea solo al subir o borrar la foto; no usa `ON UPDATE`.
-- La API sirve la foto por `GET /api/pets/:id/photo`. Los listados **no** seleccionan `photo_data`.
-- La baja lógica de la mascota conserva la foto. Para quitarla, se usa `DELETE /api/pets/:id/photo`.
-
-```sql
-CONSTRAINT chk_pets_photo_consistency CHECK (
-    (
-        photo_data IS NULL
-        AND photo_mime IS NULL
-        AND photo_size IS NULL
-        AND photo_sha256 IS NULL
-        AND photo_updated_at IS NULL
-    )
-    OR
-    (
-        photo_data IS NOT NULL
-        AND photo_mime = 'image/jpeg'
-        AND photo_size BETWEEN 1 AND 1048576
-        AND photo_sha256 IS NOT NULL
-        AND CHAR_LENGTH(photo_sha256) = 64
-        AND photo_updated_at IS NOT NULL
-    )
-)
-```
-
-**Script:** `script.sql` crea la tabla `pets` con las columnas `photo_*` y el CHECK de consistencia desde cero.
-
-**Backup:** `mysqldump` incluye los BLOB. Hay que probar la restauración y calcular el crecimiento: una foto de 200 KB por mascota suma aproximadamente 200 MB cada 1.000 mascotas.
 
 ### 2.3. `appointments`
 
@@ -325,7 +280,6 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 - La regla de disponibilidad debe considerar la duración del turno: cada turno ocupa el intervalo `[appointment_time, appointment_time + duration_minutes)`. El backend debe bloquear los turnos del veterinario para la fecha dentro de una transacción y rechazar cualquier solapamiento. Los turnos cancelados no bloquean. El índice de agenda es una ayuda de consulta, no reemplaza esta validación.
 - `duration_minutes` se agrega con valor por defecto 30 para no romper turnos históricos. La API debe exponerlo como `durationMinutes` y validarlo tanto en el alta como en la modificación. El fin del turno se calcula en el backend y en los clientes para renderizar la agenda.
 - Los importes se almacenan con `DECIMAL`, evitando errores de precisión propios de los tipos de punto flotante.
-- La foto de mascota se guarda en `pets` como BLOB. Las consultas de listado deben seleccionar columnas explícitas y nunca `photo_data`. La única consulta que lee el BLOB es la descarga de la foto.
 - Los tokens web se guardan como hash SHA-256 en `auth_tokens`. No se guarda el JWT crudo.
 - `auth_tokens` se limpia periódicamente: tokens vencidos o revocados con más de un día de antigüedad.
 - El historial clínico se consulta combinando los turnos completados y los tratamientos de una mascota; no se almacena información duplicada en una tabla `history`.

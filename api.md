@@ -46,7 +46,6 @@
 - La **web** usa un JWT propio de Express con cookie HttpOnly y CSRF.
 - Las contraseñas web se guardan hasheadas con bcrypt. Los tokens web se guardan hasheados en `auth_tokens`.
 - El **dominio relacional** se compone de cinco tablas de negocio: `users`, `pets`, `treatments`, `appointments` y `payments`. Se agrega `auth_tokens` para las sesiones web. El historial clínico no tiene tabla propia: se deriva de turnos completados y tratamientos.
-- La **foto de la mascota** se guarda como JPEG binario en `pets` (`photo_data`, `photo_mime`, `photo_size`, `photo_sha256`, `photo_updated_at`). Se sirve por un endpoint binario.
 - La agenda usa **bloques de 30 minutos**, de 09:00 a 17:30, con `duration_minutes` (30–510, múltiplo de 30) y validación transaccional de solapamientos por veterinario. Los turnos cancelados no bloquean.
 - La **disponibilidad** se expone mediante un endpoint específico para que un cliente no necesite ver los turnos de otros clientes.
 - La API se organiza en capas: `routes → controllers → services → repositories`, con `domain/` para reglas puras, `validators/` para validación sintáctica y `middlewares/` para autenticación, autorización, CSRF y errores.
@@ -75,12 +74,12 @@
 |---|---|---|
 | `backend/` como repo Git | ✅ | Remote `marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca`, rama `main` |
 | Commits del backend | ✅ | Auth web, usuarios, mascotas, tratamientos, turnos, pagos y reportes |
-| Código de API | 🟡 Implementado | `src/auth`, `src/users`, `src/pets`, `src/treatments`, `src/appointments`, `src/payments`, `src/reports`; faltan foto e historial de mascotas |
+| Código de API | 🟡 Implementado | `src/auth`, `src/users`, `src/pets`, `src/treatments`, `src/appointments`, `src/payments`, `src/reports`; historial de mascotas pendiente |
 | `package.json` del backend | ✅ Existe | Dependencias instaladas y `package-lock.json` |
 | `.gitignore` del backend | ✅ Existe | Protege `.env` y `node_modules` |
 | `frontend/` como repo Git | ✅ | Remote `marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca` |
 | Código del frontend | 🟡 En migración | Auth y mascotas en integración con la API |
-| Esquema SQL canónico | ✅ | `backend/script.sql`, con `duration_minutes` y columnas `photo_*` en `pets` |
+| Esquema SQL canónico | ✅ | `backend/script.sql`, con `duration_minutes` en `appointments` |
 | Usuarios demo en MySQL | ✅ Admin inicial y seed | `admin@patasana.com` y usuarios demo al final de `script.sql` |
 | Web contra API real | 🟡 Parcial | Auth y mascotas en integración; el resto sigue en mocks |
 
@@ -104,7 +103,6 @@
 8. El admin crea usuarios web con contraseña; MySQL guarda el hash bcrypt.
 9. Existen dos esquemas SQL incompatibles; se adopta `backend/script.sql`.
 10. El admin inicial y el seed demo se cargan desde `script.sql`.
-11. La API define la foto binaria en MySQL y los endpoints para servirla.
 
 ---
 
@@ -116,7 +114,6 @@
 - Consulta y edición del perfil propio.
 - Administración de usuarios y roles por parte de `admin`.
 - Gestión de mascotas con ownership por cliente.
-- Carga, reemplazo y eliminación de una foto JPEG por mascota, almacenada en MySQL.
 - Agenda de turnos con duración, disponibilidad y control de solapamientos.
 - Gestión de tratamientos y sesiones representadas por turnos.
 - Registro de pagos totales y parciales.
@@ -133,7 +130,6 @@
 - Comercio electrónico o venta de productos.
 - Geolocalización o seguimiento de mascotas.
 - Multi-sucursal.
-- Almacenamiento externo de archivos (filesystem, S3). La foto se guarda en MySQL y se sirve por la API.
 - Borrado físico de usuarios o mascotas con historia. Excepciones: el `DELETE` de un tratamiento elimina sus sesiones y pagos, y el `DELETE` de un turno elimina sus pagos, en ambos casos dentro de una transacción.
 - Notificaciones push implementadas por el backend.
 
@@ -205,16 +201,8 @@ La clínica gestiona clientes, mascotas, turnos, tratamientos, historial clínic
 | `birthDate` | date | No | No futura |
 | `weight` | decimal | No | > 0; `DECIMAL(6,2)` |
 | `active` | boolean | Sí | Default `true` |
-| `hasPhoto` | boolean | No | Derivado de `photo_sha256 IS NOT NULL` |
-| `photoMime` | string | No | `image/jpeg` cuando existe foto |
-| `photoSize` | integer | No | 1–1.048.576 bytes |
-| `photoSha256` | string | No | SHA-256 hexadecimal de 64 caracteres |
-| `photoUpdatedAt` | timestamp | No | UTC; solo cambia al subir o borrar la foto |
-| `photoUrl` | string | No | Derivada: `/api/pets/:id/photo?v=<sha256>` |
 | `createdAt` | timestamp | Sí | UTC |
 | `updatedAt` | timestamp | Sí | UTC |
-
-**Foto:** el binario se guarda en `pets.photo_data` (`MEDIUMBLOB`) y **no** se expone en el DTO. La API devuelve metadatos y una URL de descarga.
 
 **Relaciones:** N:1 con `users`; 1:N con `appointments`; 1:N con `treatments`.  
 **Ciclo de vida:** alta, edición y baja lógica. Si tiene turnos o tratamientos, no se elimina físicamente.
@@ -429,14 +417,6 @@ stateDiagram-v2
 | `RN-P06` | `weight`, si existe, debe ser > 0. | Pet | CHECK de MySQL y validación de API. | `422 INVALID_WEIGHT` |
 | `RN-P07` | `species` y `sex` pertenecen a enums definidos. | Pet | `dog/cat/bird/rodent/other`; `male/female/unknown`. | `422 INVALID_ENUM` |
 | `RN-P08` | (P) No se puede dar de baja una mascota con turnos futuros activos. | Pet, Appointment | Se debe cancelar/reprogramar primero. | `409 PET_HAS_FUTURE_APPOINTMENTS` |
-| `RN-F01` | Cada mascota tiene como máximo una foto. | Pet | Una fila en `pets` contiene una sola imagen. | — |
-| `RN-F02` | La foto es JPEG binario y pesa como máximo 1 MB. | Pet | `photo_mime='image/jpeg'`; `photo_size` 1–1.048.576. | `413 PHOTO_TOO_LARGE` / `415 UNSUPPORTED_MEDIA_TYPE` |
-| `RN-F03` | Solo el dueño o un admin sube, reemplaza o borra la foto. | Pet, User | Ownership o rol admin. | `403 FORBIDDEN` / `404 NOT_FOUND` |
-| `RN-F04` | El dueño, veterinario, recepción y admin pueden leer la foto. | Pet, User | Se aplica el mismo alcance que `GET /pets/:id`. | `403 FORBIDDEN` / `404 NOT_FOUND` |
-| `RN-F05` | El servidor calcula SHA-256 sobre los bytes de la imagen. | Pet | `photo_sha256` hexadecimal de 64 caracteres. | `422 INVALID_IMAGE` |
-| `RN-F06` | Si el hash no cambia, la foto no se reescribe. | Pet | La API responde `200` con los metadatos actuales. | — |
-| `RN-F07` | La foto se sirve con `ETag` y admite `304 Not Modified`. | Pet | `ETag` = `photo_sha256`. | — |
-| `RN-F08` | Los listados no incluyen `photo_data`. | Pet | Solo `hasPhoto`, `photoSize`, `photoSha256`, `photoUrl`. | — |
 
 ### 5.3. Turnos y disponibilidad
 
@@ -543,7 +523,6 @@ stateDiagram-v2
 | `CU-12` | Reportes y balance | Admin | `/reports/summary` |
 | `CU-13` | Desactivación de usuario/mascota | Admin / dueño | `PATCH /users/:id`, `DELETE /pets/:id` |
 | `CU-14` | Consulta de agenda | Vet / recepción / admin | `GET /appointments` |
-| `CU-15` | Gestión de foto de mascota | Cliente / admin | `PUT/GET/DELETE /pets/:id/photo` |
 
 ### 6.2. `CU-01` — Registro de cliente
 
@@ -718,27 +697,7 @@ sequenceDiagram
 | `CU-11` | Cliente | Consultar historial y pagos | Ownership | Consulta `history` y `payments` de sus mascotas | Mascota ajena | Vista de solo lectura | `/pets/:id/history`, `/payments` |
 | `CU-12` | Admin | Consultar métricas y balance | Admin autenticado | Consulta resumen por rango | Rango inválido | Dashboard actualizado | `/reports/summary` |
 | `CU-13` | Admin / dueño | Desactivar usuario/mascota | Recurso existente | `PATCH active=false` o `DELETE` lógico | Último admin, turnos futuros | Recurso inactivo, historia conservada | `PATCH /users/:id`, `DELETE /pets/:id` |
-| `CU-14` | Vet / recepción / admin | Consultar agenda | Usuario activo | Filtra por fecha, estado y veterinario | Sin resultados | Lista de turnos | `GET /appointments` |
-| `CU-15` | Cliente dueño / admin | Gestionar foto de mascota | Mascota en alcance | Sube, consulta o borra la foto | Foto inválida, rol insuficiente | Foto disponible/no disponible | `PUT/GET/DELETE /pets/:id/photo` |
-
-### 6.9. `CU-15` — Gestión de foto de mascota
-
-**Actor:** cliente dueño o admin.  
-**Objetivo:** subir, reemplazar, consultar o borrar la foto de una mascota.  
-**Precondiciones:** mascota existente; usuario autenticado y en alcance.  
-**Flujo principal (subida):**
-1. El cliente selecciona un JPEG.
-2. El cliente lo comprime a un máximo de 800 px y 200 KB.
-3. Envía `PUT /api/pets/:id/photo` como `multipart/form-data`.
-4. La API valida ownership, tipo, tamaño y dimensiones.
-5. La API calcula SHA-256 sobre el binario.
-6. La API actualiza las columnas `photo_*` de `pets`.
-7. La API devuelve los metadatos y la URL de descarga.
-
-**Alternativos:** si el hash no cambió, responde `200` sin reescribir; si el cliente envía `If-None-Match`, la descarga responde `304`.  
-**Excepciones:** `413 PHOTO_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`, `422 INVALID_IMAGE`, `403 FORBIDDEN`, `404 NOT_FOUND`.  
-**Postcondiciones:** la foto queda disponible para la web.  
-**Endpoints:** `PUT /api/pets/:id/photo`, `GET /api/pets/:id/photo`, `DELETE /api/pets/:id/photo`.
+| `CU-14` | Vet / recepción / admin | Consultar agenda | Usuario activo | Filtra por fecha, estado y veterinario | Sin resultados | Lista de turnos | `GET /appointments` | 
 
 ---
 
@@ -753,10 +712,10 @@ sequenceDiagram
 | Interfaz uniforme | Recursos en plural, métodos HTTP estándar, JSON, códigos HTTP coherentes |
 | Recursos y colecciones | `/pets`, `/appointments`, `/treatments`, `/payments`, `/users` |
 | Identificadores | IDs numéricos en la URL (`/pets/:id`) |
-| Representación | JSON con `camelCase`; fechas ISO; montos con dos decimales. La foto binaria es la excepción: se sirve como `image/jpeg` |
-| Cache | Los JSON no se cachean; `GET /pets/:id/photo` usa `ETag` y `Cache-Control: private` |
-| Jerarquía | Subrecursos justificados: `/pets/:id/photo`, `/pets/:id/history`, `/veterinarians/:id/availability` |
-| Acciones | Se evitan endpoints de acción: cancelar es `PATCH status`; la foto se reemplaza con `PUT` |
+| Representación | JSON con `camelCase`; fechas ISO; montos con dos decimales |
+| Cache | Los JSON no se cachean |
+| Jerarquía | Subrecursos justificados: `/pets/:id/history`, `/veterinarians/:id/availability` |
+| Acciones | Se evitan endpoints de acción: cancelar es `PATCH status` |
 | Versionado | Se usa `/api` sin versión por alcance académico. Si se requiere, se adopta `/api/v1` con política de deprecación. |
 
 **Justificación de `/api` sin versión:** la documentación y el frontend usan `/api`. Introducir `/api/v1` obligaría a cambiar el cliente sin un beneficio académico concreto. El versionado se documenta como evolución futura, no como requisito de esta entrega.
@@ -862,7 +821,6 @@ backend/
 │   │   │   ├── appointment.rules.js
 │   │   │   ├── treatment.rules.js
 │   │   │   ├── payment.rules.js
-│   │   │   ├── photo.rules.js
 │   │   │   └── pet.rules.js
 │   │   └── dto/
 │   │       ├── user.dto.js
@@ -885,10 +843,8 @@ backend/
 │   │   ├── error-handler.js
 │   │   ├── not-found.js
 │   │   ├── request-id.js
-│   │   └── upload.js
 │   └── utils/
 │       ├── dates.js
-│       ├── image.js
 │       ├── money.js
 │       ├── pagination.js
 │       └── response.js
@@ -913,7 +869,7 @@ backend/
 | Auth | `auth.service` | `users.repository` | Registro de perfil, identidad, perfil propio |
 | Users | `users.service` | `users.repository` | CRUD administrativo, roles, activación, reset |
 | Veterinarians | `veterinarians.service` | `users.repository` | Proyección mínima y disponibilidad |
-| Pets | `pets.service` | `pets.repository` | Ownership, CRUD, baja lógica, historial y foto binaria |
+| Pets | `pets.service` | `pets.repository` | Ownership, CRUD, baja lógica e historial |
 | Appointments | `appointments.service` | `appointments.repository` | Agenda, estados, solapamiento, sesiones |
 | Availability | `availability.service` | `appointments.repository` | Cálculo de slots libres |
 | Treatments | `treatments.service` | `treatments.repository` | Plan, progreso y eliminación transaccional |
@@ -939,8 +895,6 @@ backend/
 
 - Base: `http://localhost:3000/api` (demo local).
 - `Content-Type: application/json; charset=utf-8` en requests con body.
-- `Content-Type: multipart/form-data` en `PUT /pets/:id/photo`.
-- `Accept: application/json`; `Accept: image/jpeg` en la descarga de foto.
 - Cookie `access_token` HttpOnly en endpoints protegidos.
 - `X-CSRF-Token` en escrituras web.
 - `X-Request-Id` se devuelve en todas las respuestas; si el cliente lo envía, se respeta un valor válido.
@@ -990,8 +944,6 @@ Con `201 Created` y header `Location: /api/pets/13`.
 
 Eliminación lógica: `204 No Content`, sin body.
 
-**Excepción binaria:** `GET /api/pets/:id/photo` no usa el envelope JSON. Responde `image/jpeg` con `ETag`. Sus errores (`401`, `403`, `404`, `500`) sí usan el envelope JSON de error.
-
 ### 8.3. Envelope de error
 
 ```json
@@ -1017,18 +969,15 @@ Eliminación lógica: `204 No Content`, sin body.
 
 | Código | Uso | Ejemplo |
 |---|---|---|
-| `200 OK` | GET/PATCH/PUT exitoso con body | Perfil actualizado; foto reemplazada |
-| `201 Created` | POST o PUT que crea recurso | Turno creado; primera foto subida |
-| `204 No Content` | DELETE lógico o acción sin body | Mascota desactivada; foto eliminada |
-| `304 Not Modified` | La foto no cambió (`If-None-Match`) | `GET /pets/:id/photo` |
+| `200 OK` | GET/PATCH/PUT exitoso con body | Perfil actualizado |
+| `201 Created` | POST o PUT que crea recurso | Turno creado |
+| `204 No Content` | DELETE lógico o acción sin body | Mascota desactivada |
 | `400 Bad Request` | JSON malformado, path param no numérico, query con tipo inválido | `id=abc` |
 | `401 Unauthorized` | Token ausente, inválido o expirado | Sin `Authorization` |
 | `403 Forbidden` | Rol insuficiente, cuenta desactivada, operación no permitida | Cliente intenta listar usuarios |
 | `404 Not Found` | Recurso inexistente o fuera del alcance del usuario | Mascota de otro cliente |
 | `409 Conflict` | Solapamiento, duplicado, transición inválida, pago excedido, concurrencia | Slot ocupado |
-| `413 Payload Too Large` | La foto supera 1 MB | `PUT /pets/:id/photo` |
-| `415 Unsupported Media Type` | La foto no es JPEG | Archivo PNG/SVG/GIF |
-| `422 Unprocessable Content` | Body bien formado pero inválido semánticamente | Duración no múltiplo de 30; imagen corrupta |
+| `422 Unprocessable Content` | Body bien formado pero inválido semánticamente | Duración no múltiplo de 30; fecha pasada |
 | `500 Internal Server Error` | Error inesperado | Fallo no controlado |
 | `503 Service Unavailable` | MySQL no disponible | Health check falla |
 
@@ -1080,9 +1029,7 @@ Los IDs son `BIGINT UNSIGNED` en MySQL y se exponen como números JSON. Para est
 |---|---|---|
 | `GET` | Sí | No modifica estado |
 | `PATCH` | No necesariamente | Depende del estado; el cliente debe refrescar |
-| `PUT /pets/:id/photo` | Sí | Reemplaza la foto; el mismo hash no reescribe |
 | `DELETE` lógico | Sí | Repetir deja `active=false` |
-| `DELETE /pets/:id/photo` | Sí | Repetir deja la foto en `NULL` |
 | `POST /appointments` | No | Cada POST crea un turno; el solapamiento evita duplicados exactos |
 | `POST /payments` | No | Cada POST crea un pago; el saldo evita exceder |
 No se implementa `Idempotency-Key` en esta versión.
@@ -1100,18 +1047,6 @@ Headers permitidos: `Authorization, Content-Type, X-CSRF-Token, X-Request-Id`.
 Headers expuestos: `ETag`, `X-Request-Id`.  
 `credentials: true` porque la web usa cookie HttpOnly.  
 En producción, `CORS_ORIGIN` es una lista separada por comas.
-
-### 8.10. Respuesta binaria y ETag
-
-- `GET /api/pets/:id/photo` devuelve bytes, no JSON.
-- `Content-Type: image/jpeg`.
-- `Content-Length` = `photo_size`.
-- `ETag: "<photo_sha256>"`.
-- `Cache-Control: private, max-age=3600`.
-- `X-Content-Type-Options: nosniff`.
-- Si `If-None-Match` coincide, responde `304` sin body.
-- La URL incluye `?v=<photo_sha256>` para cache busting.
-- Los clientes no deben pedir la foto en los listados; solo cuando la van a mostrar.
 
 ---
 
@@ -1224,9 +1159,6 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | `PATCH /pets/:id` | 🟡 propio | ❌ | ❌ | ✅ |
 | `DELETE /pets/:id` | 🟡 propio | ❌ | ❌ | ✅ |
 | `GET /pets/:id/history` | 🟡 propio | 👁 | ❌ | 👁 |
-| `PUT /pets/:id/photo` | 🟡 propio | ❌ | ❌ | ✅ |
-| `GET /pets/:id/photo` | 🟡 propio | 👁 | 👁 | 👁 |
-| `DELETE /pets/:id/photo` | 🟡 propio | ❌ | ❌ | ✅ |
 | `GET /appointments` | 🟡 propios | 🟡 asignados | 👁 todos | 👁 todos |
 | `POST /appointments` | 🟡 propio, pending | 🟡 solo sesiones propias | ✅ | ✅ |
 | `GET /appointments/:id` | 🟡 propio | 🟡 asignado | 👁 | 👁 |
@@ -1257,8 +1189,6 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | Treatment (lectura/ABM) | `treatment.veterinarianId === user.id` para vet; `treatment.pet.ownerId === user.id` para client; `receptionist` y `admin` sin restricción |
 | Payment (lectura client) | `payment.appointment.pet.ownerId === user.id` |
 | History | `pet.ownerId === user.id` o rol vet/admin |
-| Pet photo (lectura) | Mismo alcance que `GET /pets/:id`: dueño, vet, recepción, admin |
-| Pet photo (escritura) | `pet.ownerId === user.id` o rol admin |
 
 Cuando el recurso existe pero pertenece a otro usuario, se devuelve `404 NOT_FOUND` para no filtrar existencia. Cuando el rol simplemente no tiene permitida la operación, se devuelve `403 FORBIDDEN`.
 
@@ -1352,33 +1282,6 @@ const [rows] = await pool.execute(
 | Contraseñas en logs | La API nunca las recibe; redacción adicional |
 | CSRF | Cookie `csrf_token` + header `X-CSRF-Token` en escrituras |
 
-### 9.13. Validación de imágenes de mascotas
-
-La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El campo se llama `photo`.
-
-| Validación | Regla |
-|---|---|
-| Autenticación | Cookie de sesión obligatoria |
-| Autorización | Dueño o admin |
-| Tamaño | 1 byte–1.048.576 bytes (1 MB) |
-| Tipo | `image/jpeg` |
-| Magic bytes | `FF D8 FF` |
-| Dimensiones | Lado máximo 4096 px; imagen decodificable |
-| Nombre de archivo | Se ignora; no se usa para rutas |
-| Hash | SHA-256 sobre los bytes |
-| Persistencia | `pets.photo_data` como `MEDIUMBLOB` |
-| Listados | Nunca incluyen `photo_data` |
-
-**Controles:**
-- `multer` con `memoryStorage` y `limits.fileSize = 1048576`.
-- Validar magic bytes, no confiar en `Content-Type`.
-- Rechazar SVG y GIF.
-- Rechazar imágenes corruptas o de 0×0.
-- Calcular `photo_sha256`; si coincide con el actual, no reescribir.
-- Guardar `photo_size` real y `photo_updated_at` en UTC.
-- No registrar el binario ni el Base64 en logs.
-- Si se usa `sharp`, re-encodear a JPEG y quitar EXIF. Si no, el cliente ya re-encodea al comprimir.
-
 ---
 
 ## 10. Especificación de endpoints
@@ -1387,7 +1290,7 @@ La foto se sube por `PUT /api/pets/:id/photo` con `multipart/form-data`. El camp
 
 - Base: `/api`.
 - Todos los endpoints protegidos requieren la cookie `access_token`.
-- Las respuestas JSON usan el envelope de §8.2/§8.3. La descarga de foto es binaria (§8.10).
+- Las respuestas JSON usan el envelope de §8.2/§8.3.
 - Los IDs de ruta son enteros positivos; si no, `400 INVALID_PATH_PARAM`.
 - Los cuerpos JSON inválidos producen `400 INVALID_JSON`.
 - Los campos desconocidos se rechazan con `422 UNKNOWN_FIELD` cuando el validador usa `.strict()`.
@@ -1994,12 +1897,6 @@ Debe enviarse al menos un campo.
       "birthDate": "2021-05-10",
       "weight": 12.5,
       "active": true,
-      "hasPhoto": true,
-      "photoMime": "image/jpeg",
-      "photoSize": 184320,
-      "photoSha256": "9f2c...e1",
-      "photoUpdatedAt": "2026-11-29T15:20:00.000Z",
-      "photoUrl": "/api/pets/3/photo?v=9f2c...e1",
       "createdAt": "2026-11-20T10:00:00.000Z",
       "updatedAt": "2026-11-20T10:00:00.000Z"
     }
@@ -2011,8 +1908,7 @@ Debe enviarse al menos un campo.
 **Errores:** `401`, `403`, `422`, `500`.
 
 **Efectos:** ninguno.  
-**Persistencia:** `SELECT` con `JOIN users` y filtros; se seleccionan `photo_sha256`, `photo_size`, `photo_updated_at` y `(photo_sha256 IS NOT NULL) AS has_photo`. **Nunca** se selecciona `photo_data`.  
-**Consideraciones:** si `hasPhoto=false`, `photoUrl` es `null`. La URL de foto se calcula en el servicio y se versiona con el hash.
+**Persistencia:** `SELECT` con `JOIN users` y filtros.
 
 ---
 
@@ -2068,7 +1964,7 @@ Debe enviarse al menos un campo.
 
 **Efectos:** crea `Pet`.  
 **Persistencia:** `INSERT pets`; FK `owner_id`.  
-**Consideraciones:** un cliente no puede asignar la mascota a otro dueño. La foto **no** se crea en este endpoint: se sube después con `PUT /api/pets/:id/photo`.
+**Consideraciones:** un cliente no puede asignar la mascota a otro dueño.
 
 ---
 
@@ -2096,8 +1992,8 @@ Debe enviarse al menos un campo.
 **Errores:** `400`, `401`, `403`, `404 NOT_FOUND`, `500`.
 
 **Efectos:** ninguno.  
-**Persistencia:** `SELECT` por PK; incluye metadatos de foto pero no `photo_data`.  
-**Consideraciones:** para un cliente, una mascota ajena devuelve `404` para no revelar existencia. El DTO incluye `hasPhoto`, `photoMime`, `photoSize`, `photoSha256`, `photoUpdatedAt` y `photoUrl`.
+**Persistencia:** `SELECT` por PK.
+**Consideraciones:** para un cliente, una mascota ajena devuelve `404` para no revelar existencia.
 
 ---
 
@@ -2156,7 +2052,7 @@ Debe enviarse al menos un campo.
 
 **Efectos:** modifica `Pet`.  
 **Persistencia:** `UPDATE pets`; `updated_at` automático.  
-**Consideraciones:** `PUT` requiere enviar todos los campos editables, incluso aquellos cuyo valor sea `null`. La reactivación de una mascota solo la puede realizar un administrador. La foto se reemplaza o elimina con los endpoints `/pets/:id/photo`, no con este `PUT`.
+**Consideraciones:** `PUT` requiere enviar todos los campos editables, incluso aquellos cuyo valor sea `null`. La reactivación de una mascota solo la puede realizar un administrador.
 
 ---
 
@@ -2187,9 +2083,9 @@ Debe enviarse al menos un campo.
 
 **Errores:** `400`, `401`, `403`, `404`, `409 PET_HAS_FUTURE_APPOINTMENTS`, `500`.
 
-**Efectos:** `Pet.active=false`; el historial se conserva y la foto no se borra.  
+**Efectos:** `Pet.active=false`; el historial se conserva.
 **Persistencia:** `UPDATE` lógico.  
-**Consideraciones:** la baja no cancela turnos pasados ni tratamientos; solo impide nuevas operaciones. Para quitar la foto, usar `DELETE /api/pets/:id/photo`.
+**Consideraciones:** la baja no cancela turnos pasados ni tratamientos; solo impide nuevas operaciones.
 
 ---
 
@@ -2269,172 +2165,6 @@ Debe enviarse al menos un campo.
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` de turnos/tratamientos; no hay tabla `history`.  
 **Consideraciones:** el historial no duplica información; se compone en el servicio.
-
----
-
-#### 10.4.7. Subir o reemplazar foto
-
-**Método HTTP:** `PUT`  
-**Endpoint:** `/api/pets/:id/photo`  
-**Descripción:** sube o reemplaza la foto JPEG de una mascota. Es idempotente por hash.
-
-**Autenticación:** requerida.  
-**Autorización:** dueño de la mascota o `admin`.
-
-**Parámetros de ruta:** `id` entero > 0.
-
-**Query parameters:** ninguno.
-
-**Headers:**
-- `Cookie: access_token`
-- `X-CSRF-Token`
-- `Content-Type: multipart/form-data`
-- `Accept: application/json`
-
-**Request Body:** `multipart/form-data` con un archivo en el campo `photo`.
-
-| Campo | Tipo | Obligatorio | Reglas |
-|---|---|---|---|
-| `photo` | archivo | Sí | JPEG; 1 byte–1 MB; lado máximo 4096 px |
-
-**Validaciones:**
-- Ownership o admin.
-- Tamaño real ≤ 1.048.576 bytes.
-- Magic bytes JPEG (`FF D8 FF`).
-- Dimensiones decodificables y ≤ 4096 px.
-- No SVG, GIF, PNG ni WebP en esta versión.
-- Hash SHA-256 calculado en el servidor.
-
-**Flujo de ejecución:**
-1. `authenticate` y autorización de ownership.
-2. `multer` en memoria con límite de 1 MB.
-3. Validar tipo, tamaño, magic bytes y dimensiones.
-4. Calcular `photo_sha256`.
-5. Comparar con el hash actual. Si es igual, responder `200` sin reescribir.
-6. `UPDATE pets SET photo_data=?, photo_mime='image/jpeg', photo_size=?, photo_sha256=?, photo_updated_at=UTC_TIMESTAMP() WHERE id=?`.
-7. Devolver metadatos y `photoUrl`.
-
-**Respuesta exitosa:** `200 OK` (o `201` si no existía foto)
-
-```json
-{
-  "success": true,
-  "data": {
-    "petId": 3,
-    "hasPhoto": true,
-    "photoMime": "image/jpeg",
-    "photoSize": 184320,
-    "photoSha256": "9f2c...e1",
-    "photoUpdatedAt": "2026-11-29T15:20:00.000Z",
-    "photoUrl": "/api/pets/3/photo?v=9f2c...e1"
-  }
-}
-```
-
-**Respuestas de error:**
-
-| Código | code | Cuándo |
-|---|---|---|
-| `400` | `INVALID_PATH_PARAM` | ID inválido |
-| `401` | `UNAUTHORIZED` / `INVALID_TOKEN` | Sin token o token inválido |
-| `403` | `FORBIDDEN` | No es dueño/admin |
-| `404` | `PET_NOT_FOUND` | Mascota inexistente o fuera de alcance |
-| `413` | `PHOTO_TOO_LARGE` | Supera 1 MB |
-| `415` | `UNSUPPORTED_MEDIA_TYPE` | No es JPEG |
-| `422` | `INVALID_IMAGE` | Magic bytes/dimensiones inválidas |
-| `500` | `INTERNAL_ERROR` | Error inesperado |
-| `503` | `SERVICE_UNAVAILABLE` | DB no disponible |
-
-**Efectos:** actualiza la foto de `Pet`; no modifica otros campos.  
-**Persistencia:** `UPDATE pets` de `photo_data`, `photo_mime`, `photo_size`, `photo_sha256`, `photo_updated_at`. No se usa transacción: es una sola fila.  
-**Consideraciones:** el cliente comprime antes de subir; el servidor no acepta Base64. `photo_updated_at` se setea solo en esta operación y en el borrado.
-
----
-
-#### 10.4.8. Descargar foto
-
-**Método HTTP:** `GET`  
-**Endpoint:** `/api/pets/:id/photo`  
-**Descripción:** devuelve la foto binaria JPEG de la mascota.
-
-**Autenticación:** requerida.  
-**Autorización:** dueño; `veterinarian`; `receptionist`; `admin`.
-
-**Parámetros de ruta:** `id` entero > 0.
-
-**Query parameters:**
-
-| Parámetro | Tipo | Default | Reglas |
-|---|---|---|---|
-| `v` | string | — | Cache busting; el servidor lo ignora |
-
-**Headers:**
-- `Cookie: access_token`
-- `Accept: image/jpeg`
-- `If-None-Match` (opcional)
-
-**Request Body:** no aplica.
-
-**Validaciones:** existencia de mascota, ownership/rol y foto no nula.
-
-**Flujo de ejecución:**
-1. Autenticar y verificar alcance.
-2. `SELECT photo_data, photo_mime, photo_size, photo_sha256, photo_updated_at FROM pets WHERE id=? AND photo_data IS NOT NULL`.
-3. Si no hay fila: `404 PHOTO_NOT_FOUND`.
-4. Comparar `If-None-Match` con `"<photo_sha256>"`.
-5. Si coincide: `304 Not Modified`, sin body.
-6. Si no: responder `200` con headers y bytes.
-
-**Respuesta exitosa:** `200 OK` binario
-
-```http
-Content-Type: image/jpeg
-Content-Length: 184320
-ETag: "9f2c...e1"
-Cache-Control: private, max-age=3600
-X-Content-Type-Options: nosniff
-Content-Disposition: inline; filename="pet-3.jpg"
-```
-
-**Respuesta sin cambios:** `304 Not Modified` con `ETag`, sin body.
-
-**Respuestas de error:** envelope JSON con `400`, `401`, `403`, `404 PHOTO_NOT_FOUND`, `500`, `503`.
-
-**Efectos:** ninguno.  
-**Persistencia:** `SELECT` de la foto por PK; es la única consulta que lee `photo_data`.  
-**Consideraciones:** no usa el envelope JSON en el éxito. No devuelve Base64. Los clientes deben cachear por `photo_sha256`.
-
----
-
-#### 10.4.9. Eliminar foto
-
-**Método HTTP:** `DELETE`  
-**Endpoint:** `/api/pets/:id/photo`  
-**Descripción:** elimina la foto de la mascota. No elimina la mascota.
-
-**Autenticación:** requerida.  
-**Autorización:** dueño de la mascota o `admin`.
-
-**Parámetros de ruta:** `id` entero > 0.  
-**Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
-
-**Request Body:** no aplica.
-
-**Validaciones:** mascota existente; ownership o admin. Si no hay foto, `204` idempotente.
-
-**Flujo de ejecución:**
-1. Autenticar y verificar ownership.
-2. `UPDATE pets SET photo_data=NULL, photo_mime=NULL, photo_size=NULL, photo_sha256=NULL, photo_updated_at=NULL WHERE id=?`.
-3. Responder `204`.
-
-**Respuesta exitosa:** `204 No Content`.
-
-**Errores:** `400`, `401`, `403`, `404 PET_NOT_FOUND`, `500`, `503`.
-
-**Efectos:** la mascota queda sin foto; el resto de los datos no cambia.  
-**Persistencia:** `UPDATE pets` a `NULL` en las columnas `photo_*`.  
-**Consideraciones:** es idempotente. Los clientes deben invalidar la caché y mostrar el placeholder.
 
 ---
 
@@ -3505,8 +3235,6 @@ COMMIT;
     "slotMinutes": 30,
     "openingTime": "09:00",
     "closingTime": "17:30",
-    "photoMaxBytes": 1048576,
-    "photoMaxDimension": 4096,
     "timezone": "America/Argentina/Buenos_Aires"
   }
 }
@@ -3636,7 +3364,6 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `404` | `TREATMENT_NOT_FOUND` | El tratamiento no existe. | ID inválido/ajeno |
 | `404` | `PAYMENT_NOT_FOUND` | El pago no existe. | ID inválido/ajeno |
 | `404` | `OWNER_NOT_FOUND` | El dueño no existe. | `ownerId` inválido |
-| `404` | `PHOTO_NOT_FOUND` | La mascota no tiene foto. | `photo_data IS NULL` |
 | `409` | `DUPLICATE_EMAIL` | Ya existe un usuario con ese email. | UNIQUE email |
 | `409` | `SLOT_OVERLAP` | El horario ya está ocupado. | Solapamiento |
 | `409` | `INVALID_STATE_TRANSITION` | El cambio de estado no está permitido. | Transición inválida |
@@ -3651,8 +3378,6 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `409` | `LAST_ADMIN` | No se puede desactivar al último administrador. | Regla de integridad |
 | `409` | `SELF_ROLE_CHANGE` | No podés cambiar tu propio rol. | Admin |
 | `409` | `PET_HAS_FUTURE_APPOINTMENTS` | La mascota tiene turnos futuros. | DELETE pet |
-| `413` | `PHOTO_TOO_LARGE` | La foto supera 1 MB. | Subida de foto |
-| `415` | `UNSUPPORTED_MEDIA_TYPE` | La foto debe ser JPEG. | Subida de foto |
 | `422` | `VALIDATION_ERROR` | Los datos proporcionados no son válidos. | Zod/dominio |
 | `422` | `UNKNOWN_FIELD` | Se envió un campo no permitido. | `.strict()` |
 | `422` | `FORBIDDEN_FIELD` | El campo no está permitido para tu rol. | Client envía amount/status |
@@ -3672,7 +3397,6 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `422` | `INACTIVE_PET` | La mascota está inactiva. | POST/PUT appointment |
 | `422` | `INVALID_BIRTH_DATE` | La fecha de nacimiento no puede ser futura. | Pet |
 | `422` | `INVALID_WEIGHT` | El peso debe ser mayor que cero. | Pet |
-| `422` | `INVALID_IMAGE` | La imagen no es válida o está corrupta. | Magic bytes/dimensiones |
 | `422` | `INVALID_ENUM` | El valor no pertenece al conjunto permitido. | Species/sex/status |
 | `422` | `EMAIL_IMMUTABLE` | El email no se modifica desde la API. | PATCH user |
 | `422` | `OWNER_IMMUTABLE` | El dueño de la mascota no se modifica. | PATCH pet |
@@ -3799,36 +3523,8 @@ Se guardan únicamente las sesiones web.
 | `birth_date` | `DATE` | NULL |
 | `weight` | `DECIMAL(6,2)` | NULL, CHECK `> 0` |
 | `active` | `BOOLEAN` | NOT NULL, default TRUE |
-| `photo_data` | `MEDIUMBLOB` | NULL; JPEG binario; máximo 1 MB |
-| `photo_mime` | `VARCHAR(50)` | NULL; `image/jpeg` |
-| `photo_size` | `INT UNSIGNED` | NULL; 1–1.048.576 bytes |
-| `photo_sha256` | `CHAR(64) CHARACTER SET ascii COLLATE ascii_bin` | NULL; SHA-256 hexadecimal |
-| `photo_updated_at` | `TIMESTAMP` | NULL; se setea solo al subir/borrar la foto |
 | `created_at` | `TIMESTAMP` | default CURRENT_TIMESTAMP |
 | `updated_at` | `TIMESTAMP` | ON UPDATE CURRENT_TIMESTAMP |
-
-**Foto de mascota:** se guarda en la misma fila para simplificar el alcance. `photo_data` no se selecciona en listados; se lee solo en `GET /api/pets/:id/photo`.
-
-```sql
-CONSTRAINT chk_pets_photo_consistency CHECK (
-    (
-        photo_data IS NULL
-        AND photo_mime IS NULL
-        AND photo_size IS NULL
-        AND photo_sha256 IS NULL
-        AND photo_updated_at IS NULL
-    )
-    OR
-    (
-        photo_data IS NOT NULL
-        AND photo_mime = 'image/jpeg'
-        AND photo_size BETWEEN 1 AND 1048576
-        AND photo_sha256 IS NOT NULL
-        AND CHAR_LENGTH(photo_sha256) = 64
-        AND photo_updated_at IS NOT NULL
-    )
-)
-```
 
 #### `treatments`
 
@@ -4025,36 +3721,7 @@ START TRANSACTION;
 COMMIT;
 ```
 
-#### 12.4.7. Actualización de foto
-
-La foto se guarda en una sola fila. No se necesita una transacción multi-tabla.
-
-```sql
-UPDATE pets
-SET photo_data = ?,
-    photo_mime = 'image/jpeg',
-    photo_size = ?,
-    photo_sha256 = ?,
-    photo_updated_at = UTC_TIMESTAMP()
-WHERE id = ?;
-```
-
-- Antes del `UPDATE`, comparar el hash nuevo con `photo_sha256`. Si es igual, no escribir.
-- `photo_updated_at` no usa `ON UPDATE CURRENT_TIMESTAMP`. Se setea solo en la subida y en el borrado.
-- Dos subidas concurrentes a la misma mascota: gana la última escritura. El `ETag` cambia y los clientes refrescan.
-- Borrado:
-
-```sql
-UPDATE pets
-SET photo_data = NULL,
-    photo_mime = NULL,
-    photo_size = NULL,
-    photo_sha256 = NULL,
-    photo_updated_at = NULL
-WHERE id = ?;
-```
-
-#### 12.4.8. Eliminación de turno
+#### 12.4.7. Eliminación de turno
 
 ```sql
 START TRANSACTION;
@@ -4151,7 +3818,7 @@ La API no necesita `CREATE`, `ALTER`, `DROP` ni permisos globales. El setup se e
 
 ### 13.2. Servicios no integrados
 
-No se integran pasarelas de pago, laboratorios, email transaccional propio ni almacenamiento externo de archivos. La foto de mascota se guarda en MySQL y se sirve por la API; no se sube a S3 ni filesystem.
+No se integran pasarelas de pago, laboratorios, email transaccional propio ni almacenamiento externo de archivos.
 
 ---
 
@@ -4159,13 +3826,13 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 
 | Categoría | Requisito / decisión |
 |---|---|
-| Rendimiento | Consultas indexadas, paginación, evitar N+1 con `JOIN`; el BLOB de foto se lee solo en `GET /pets/:id/photo`; no se fijan SLA numéricos en el alcance académico |
-| Escalabilidad | API stateless; se puede escalar horizontalmente; MySQL es el límite principal. Si las fotos crecen, se migra a Storage detrás del mismo endpoint |
+| Rendimiento | Consultas indexadas, paginación y evitar N+1 con `JOIN`; no se fijan SLA numéricos en el alcance académico |
+| Escalabilidad | API stateless; se puede escalar horizontalmente; MySQL es el límite principal |
 | Mantenibilidad | Capas explícitas, DTOs centralizados, reglas de dominio puras, lint/format |
 | Modularidad | Un módulo por recurso; servicios y repositorios separados |
-| Seguridad | JWT web, roles en MySQL, ownership, Helmet, CORS, CSRF, SQL parametrizado y validación de imágenes |
+| Seguridad | JWT web, roles en MySQL, ownership, Helmet, CORS, CSRF y SQL parametrizado |
 | Disponibilidad | Health check, graceful shutdown, pool de conexiones, manejo de errores |
-| Consistencia | Transacciones en turnos, tratamientos y pagos; bloqueo de agenda; foto en una sola fila |
+| Consistencia | Transacciones en turnos, tratamientos y pagos; bloqueo de agenda |
 | Observabilidad | Request ID, logs estructurados, errores correlacionados, sin PII/tokens |
 | Logging | `pino-http`; redacción de `authorization`, `password`, `token` |
 | Trazabilidad | `registered_by_id` en pagos; timestamps; request ID |
@@ -4177,8 +3844,6 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 **Criterios concretos adoptados:**
 
 - Body JSON máximo: 100 KB.
-- Foto multipart máxima: 1 MB (1.048.576 bytes).
-- Dimensiones máximas de foto: 4096 px por lado.
 - Paginación: 20 por defecto, 100 máximo.
 - Pool MySQL: 10 conexiones.
 - Reintentos de deadlock: 2.
@@ -4212,17 +3877,7 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 | Pets | Cliente lee mascota ajena | `404 NOT_FOUND` |
 | Pets | DELETE con turno futuro | `409 PET_HAS_FUTURE_APPOINTMENTS` |
 | Pets | DELETE sin turnos | `204`, `active=false` |
-| Pets | Subir JPEG válido de 180 KB | `200`, `photo_*` completos y hash correcto |
-| Pets | Descargar foto propia | `200`, bytes idénticos y `ETag` |
 | Pets | Descargar con `If-None-Match` | `304`, sin body |
-| Pets | Descargar foto ajena | `404 NOT_FOUND` |
-| Pets | Subir foto como otro cliente | `403 FORBIDDEN` |
-| Pets | Subir 2 MB | `413 PHOTO_TOO_LARGE` |
-| Pets | Subir archivo falso `.jpg` | `422 INVALID_IMAGE` |
-| Pets | Subir SVG/GIF | `415 UNSUPPORTED_MEDIA_TYPE` |
-| Pets | Reemplazar foto | nuevo `photo_sha256` y `ETag` |
-| Pets | Eliminar foto | `204`, luego `404 PHOTO_NOT_FOUND` |
-| Pets | Listar mascotas con foto | payload sin `photo_data` |
 | Availability | Fecha con turnos | Slots libres correctos |
 | Availability | Turno de 60 min | No ofrece inicio que termine después de 17:30 |
 | Availability | Fecha pasada como cliente | `422 PAST_DATE_NOT_ALLOWED` |
@@ -4279,7 +3934,7 @@ Se ejecuta contra una DB de test con el índice y el bloqueo reales. No se simul
 
 ### 15.4. Criterios de aceptación
 
-- Todos los endpoints JSON devuelven el envelope correcto; la descarga de foto devuelve binario.
+- Todos los endpoints JSON devuelven el envelope correcto.
 - Los códigos HTTP coinciden con §8.4.
 - Un cliente no puede acceder a recursos de otro.
 - Un receptionist no puede listar usuarios privilegiados.
@@ -4287,8 +3942,6 @@ Se ejecuta contra una DB de test con el índice y el bloqueo reales. No se simul
 - Los solapamientos se rechazan bajo concurrencia.
 - Los pagos no superan el importe del turno.
 - El historial no duplica datos.
-- La foto se sube, descarga, cachea con `ETag` y se borra.
-- Los listados no incluyen `photo_data`.
 - El health check detecta DB caída.
 - Los tests de autenticación usan JWT y cookies, sin servicios externos.
 
@@ -4332,8 +3985,6 @@ DEFAULT_CONSULTATION_AMOUNT=10000
 SLOT_MINUTES=30
 OPENING_TIME=09:00
 CLOSING_TIME=17:30
-PHOTO_MAX_BYTES=1048576
-PHOTO_MAX_DIMENSION=4096
 TZ=America/Argentina/Buenos_Aires
 ```
 
@@ -4344,7 +3995,7 @@ TZ=America/Argentina/Buenos_Aires
 1. Iniciar WAMP y verificar que MySQL escuche.
 2. Abrir `script.sql` en MySQL Workbench.
 3. Ejecutar el script completo.
-4. Verificar la base `patasana`, las 6 tablas, las columnas `photo_*` de `pets` y `auth_tokens`.
+4. Verificar la base `patasana`, las 6 tablas y `auth_tokens`.
 5. Crear el usuario `patasana_app` con permisos mínimos (§12.8).
 6. El script crea el admin demo `admin@patasana.com` con contraseña `Admin1234`. Cambiarla en producción.
 
@@ -4415,9 +4066,6 @@ Cambios necesarios en la web:
 - No enviar `status`, `amount` ni `notes` desde el cliente al crear turnos.
 - Agregar `POST /payments` en la UI de recepción/admin.
 - Consumir disponibilidad en lugar de descargar todos los turnos.
-- Agregar foto de mascota: input JPEG, compresión a 800 px/200 KB, `PUT /pets/:id/photo`.
-- Mostrar la foto con la cookie de sesión y caché por `photoSha256`.
-- Enviar `DELETE /pets/:id/photo` cuando el usuario quite la foto.
 
 ### 16.6. Usuarios demo
 
@@ -4521,7 +4169,6 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] Paginación, filtros y ordenamiento.
 - [x] Errores específicos por endpoint.
 - [x] Efectos y persistencia por endpoint.
-- [x] Endpoints de foto `PUT/GET/DELETE /pets/:id/photo`.
 - [x] No hay endpoints de acción redundantes.
 
 ### 18.4. Checklist de seguridad
@@ -4535,7 +4182,6 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] CORS, Helmet y CSRF.
 - [x] Secretos fuera de Git.
 - [x] Errores y logs seguros.
-- [x] Validación de imágenes (JPEG, 1 MB, magic bytes, dimensiones).
 
 ### 18.5. Checklist de persistencia
 
@@ -4568,11 +4214,9 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 5. La matriz de permisos se cumple en tests.
 6. La concurrencia de turnos está probada.
 7. Los pagos parciales y el saldo están probados.
-8. La foto se sube, descarga con `ETag` y se borra.
-9. Los listados no incluyen `photo_data`.
-10. `npm test` pasa en verde.
-11. La web consume la API sin mocks.
-12. `api.md` se mantiene sincronizado con el código.
+8. `npm test` pasa en verde.
+9. La web consume la API sin mocks.
+10. `api.md` se mantiene sincronizado con el código.
 
 ---
 
@@ -4602,24 +4246,6 @@ curl -c cookies.txt -X POST http://localhost:3000/api/auth/login \
 
 ```bash
 curl -b cookies.txt http://localhost:3000/api/auth/me
-```
-
-**Subir foto de mascota**
-
-```bash
-CSRF=$(awk '$6 == "csrf_token" {print $7}' cookies.txt)
-
-curl -b cookies.txt -X PUT http://localhost:3000/api/pets/3/photo \
-  -H "X-CSRF-Token: $CSRF" \
-  -F "photo=@luna.jpg;type=image/jpeg"
-```
-
-**Descargar foto**
-
-```bash
-curl -b cookies.txt http://localhost:3000/api/pets/3/photo \
-  -H "Accept: image/jpeg" \
-  -o luna.jpg
 ```
 
 **Disponibilidad**
@@ -4678,8 +4304,7 @@ El seed incluido en `script.sql` debe:
 1. Crear los 4 usuarios web en MySQL.
 2. Insertar mascotas, turnos, tratamientos y pagos de forma idempotente.
 3. Respetar las reglas de duración y no solapamiento.
-4. Subir al menos una foto JPEG para probar `PUT/GET /pets/:id/photo`.
-5. No ejecutarse en producción.
+4. No ejecutarse en producción.
 
 ### 19.3. Registro de decisiones
 
@@ -4695,14 +4320,13 @@ El seed incluido en `script.sql` debe:
 | `D-08` | Bloqueo del veterinario en transacción | Adoptada | Evita doble reserva |
 | `D-09` | Fechas pasadas solo staff | Adoptada | Registros históricos |
 | `D-10` | Pagos parciales con tope | Confirmada | Modelo documentado |
-| `D-11` | Foto binaria JPEG en `pets` (`photo_*`) + endpoint | Adoptada | Simple y compartida |
-| `D-12` | Seed demo dentro de `script.sql` | Confirmada | Demo local |
-| `D-13` | Sin Docker; MySQL local | Confirmada | Restricción del equipo |
+| `D-11` | Seed demo dentro de `script.sql` | Confirmada | Demo local |
+| `D-12` | Sin Docker; MySQL local | Confirmada | Restricción del equipo |
 
 ### 19.4. Referencias
 
 - `README.md` — alcance funcional y arquitectura general.
-- `database.md` - modelo relacional, `duration_minutes`, columnas de foto y `auth_tokens`.
+- `database.md` - modelo relacional, `duration_minutes` y `auth_tokens`.
 - `AUTH.md` - implementación de autenticación web JWT.
 - `script.sql` — esquema físico canónico.
 - `consignas/Final.pdf` — consigna de Plataformas de Desarrollo.
@@ -4723,9 +4347,8 @@ Si cambia el esquema, actualizar `database.md` y `script.sql`. Si cambia el cont
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 29/11/2026 | Especificación inicial completa |
-| 1.1 | 29/11/2026 | Foto de mascota en `pets` con BLOB, SHA-256 y endpoints `PUT/GET/DELETE` |
-| 1.2 | 30/11/2026 | Implementación inicial de auth web JWT |
-| 1.3 | 04/12/2026 | Ajuste de la documentación a la arquitectura web-only |
+| 1.1 | 30/11/2026 | Implementación inicial de auth web JWT |
+| 1.2 | 04/12/2026 | Ajuste de la documentación a la arquitectura web-only |
 
 ---
 

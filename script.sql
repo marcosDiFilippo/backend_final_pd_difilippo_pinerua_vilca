@@ -66,11 +66,6 @@ CREATE TABLE pets (
     birth_date DATE NULL,
     weight DECIMAL(6,2) NULL COMMENT 'Peso expresado en kilogramos',
     active BOOLEAN NOT NULL DEFAULT TRUE,
-    photo_data MEDIUMBLOB NULL COMMENT 'JPEG binario de la foto; máximo 1 MB',
-    photo_mime VARCHAR(50) NULL,
-    photo_size INT UNSIGNED NULL,
-    photo_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
-    photo_updated_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
@@ -79,25 +74,6 @@ CREATE TABLE pets (
         FOREIGN KEY (owner_id) REFERENCES users(id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT chk_pets_weight CHECK (weight IS NULL OR weight > 0),
-    CONSTRAINT chk_pets_photo_consistency CHECK (
-        (
-            photo_data IS NULL
-            AND photo_mime IS NULL
-            AND photo_size IS NULL
-            AND photo_sha256 IS NULL
-            AND photo_updated_at IS NULL
-        )
-        OR
-        (
-            photo_data IS NOT NULL
-            AND photo_mime = 'image/jpeg'
-            AND photo_size BETWEEN 1 AND 1048576
-            AND photo_sha256 IS NOT NULL
-            AND CHAR_LENGTH(photo_sha256) = 64
-            AND photo_updated_at IS NOT NULL
-        )
-    ),
-
     INDEX idx_pets_owner_id (owner_id),
     INDEX idx_pets_active (active)
 ) ENGINE=InnoDB;
@@ -202,6 +178,7 @@ CREATE TABLE payments (
 -- Demo: cliente@patasana.com, veterinario@patasana.com y recepcion@patasana.com / 123456
 -- -----------------------------------------------------------------------------
 
+-- Usuarios
 INSERT INTO users
     (id, password_hash, first_name, last_name, email, phone, role, active)
 VALUES
