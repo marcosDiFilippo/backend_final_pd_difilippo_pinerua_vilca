@@ -62,11 +62,6 @@ CREATE TABLE IF NOT EXISTS pets (
     birth_date DATE NULL,
     weight DECIMAL(6,2) NULL COMMENT 'Peso expresado en kilogramos',
     active BOOLEAN NOT NULL DEFAULT TRUE,
-    photo_data MEDIUMBLOB NULL COMMENT 'JPEG binario de la foto; máximo 1 MB',
-    photo_mime VARCHAR(50) NULL,
-    photo_size INT UNSIGNED NULL,
-    photo_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
-    photo_updated_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
@@ -75,25 +70,6 @@ CREATE TABLE IF NOT EXISTS pets (
         FOREIGN KEY (owner_id) REFERENCES users(id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT chk_pets_weight CHECK (weight IS NULL OR weight > 0),
-    CONSTRAINT chk_pets_photo_consistency CHECK (
-        (
-            photo_data IS NULL
-            AND photo_mime IS NULL
-            AND photo_size IS NULL
-            AND photo_sha256 IS NULL
-            AND photo_updated_at IS NULL
-        )
-        OR
-        (
-            photo_data IS NOT NULL
-            AND photo_mime = 'image/jpeg'
-            AND photo_size BETWEEN 1 AND 1048576
-            AND photo_sha256 IS NOT NULL
-            AND CHAR_LENGTH(photo_sha256) = 64
-            AND photo_updated_at IS NOT NULL
-        )
-    ),
-
     INDEX idx_pets_owner_id (owner_id),
     INDEX idx_pets_active (active)
 ) ENGINE=InnoDB;
@@ -211,11 +187,6 @@ SET password_hash = '$2b$12$tKQlImGVicvYMfRImsgw3eZRIdwv8f6lQxrUFzxs/JnoXyBZckWj
     role = 'admin',
     active = TRUE
 WHERE email = 'admin@patasana.com';
-
--- La foto de la mascota se guarda en la misma fila para simplificar el alcance.
--- Los listados NO deben seleccionar photo_data; usar:
---   (photo_sha256 IS NOT NULL) AS has_photo, photo_size, photo_sha256, photo_updated_at
--- El BLOB se lee únicamente en GET /api/pets/:id/photo.
 --
 -- La fecha de nacimiento, si se informa, no debe ser futura; validar en el backend.
 -- Nota de negocio:
@@ -264,39 +235,6 @@ WHERE email = 'admin@patasana.com';
 --     );
 
 -- -----------------------------------------------------------------------------
--- Migración para bases existentes: columnas de foto en pets.
--- Ejecutar una sola vez si la tabla pets ya existía sin estas columnas.
--- No ejecutar si la tabla ya fue creada con el nuevo script.
--- -----------------------------------------------------------------------------
--- ALTER TABLE pets
---     ADD COLUMN photo_data MEDIUMBLOB NULL
---         COMMENT 'JPEG binario de la foto; máximo 1 MB'
---         AFTER active,
---     ADD COLUMN photo_mime VARCHAR(50) NULL AFTER photo_data,
---     ADD COLUMN photo_size INT UNSIGNED NULL AFTER photo_mime,
---     ADD COLUMN photo_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL
---         AFTER photo_size,
---     ADD COLUMN photo_updated_at TIMESTAMP NULL DEFAULT NULL AFTER photo_sha256,
---     ADD CONSTRAINT chk_pets_photo_consistency CHECK (
---         (
---             photo_data IS NULL
---             AND photo_mime IS NULL
---             AND photo_size IS NULL
---             AND photo_sha256 IS NULL
---             AND photo_updated_at IS NULL
---         )
---         OR
---         (
---             photo_data IS NOT NULL
---             AND photo_mime = 'image/jpeg'
---             AND photo_size BETWEEN 1 AND 1048576
---             AND photo_sha256 IS NOT NULL
---             AND CHAR_LENGTH(photo_sha256) = 64
---             AND photo_updated_at IS NOT NULL
---         )
---     );
-
--- -----------------------------------------------------------------------------
 -- Migración para bases existentes: eliminar Firebase.
 -- Ejecutar una sola vez el archivo migrations/2026-12-04-remove-firebase.sql.
 -- No ejecutar si la base se creó con este script.
@@ -309,22 +247,20 @@ WHERE email = 'admin@patasana.com';
 -- No ejecutar este script sobre una base de producción.
 -- =============================================================================
 
-USE patasana;
-
 -- Datos de demostración.
 -- ADVERTENCIA: limpia pagos, turnos, tratamientos, mascotas y usuarios demo.
 -- No ejecutar sobre una base de producción.
 
-DELETE FROM payments;
-DELETE FROM appointments;
-DELETE FROM treatments;
-DELETE FROM pets;
-DELETE FROM users
-WHERE email IN (
-                'cliente@patasana.com',
-                'veterinario@patasana.com',
-                'recepcion@patasana.com'
-    );
+-- DELETE FROM payments;
+-- DELETE FROM appointments;
+-- DELETE FROM treatments;
+-- DELETE FROM pets;
+-- DELETE FROM users
+-- WHERE email IN (
+--              'cliente@patasana.com',
+--              'veterinario@patasana.com',
+--              'recepcion@patasana.com'
+--   );
 
 -- Usuarios demo. Password para los tres: 123456
 INSERT INTO users

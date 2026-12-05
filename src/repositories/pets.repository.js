@@ -10,10 +10,6 @@ const PET_COLUMNS = `
   p.birth_date,
   p.weight,
   p.active,
-  p.photo_mime,
-  p.photo_size,
-  p.photo_sha256,
-  p.photo_updated_at,
   p.created_at,
   p.updated_at
 `;
@@ -256,11 +252,6 @@ function toPublicPet(pet) {
         birthDate: pet.birth_date,
         weight: pet.weight === null ? null : Number(pet.weight),
         active: Boolean(pet.active),
-        hasPhoto: Boolean(pet.photo_sha256),
-        photoMime: pet.photo_mime,
-        photoSize: pet.photo_size,
-        photoSha256: pet.photo_sha256,
-        photoUpdatedAt: pet.photo_updated_at,
         createdAt: pet.created_at,
         updatedAt: pet.updated_at,
     };
