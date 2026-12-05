@@ -65,7 +65,7 @@
 | README general | `backend/README.md` | Alcance funcional, roles, arquitectura, reglas generales |
 | Documentación de base de datos | `backend/database.md` | Tablas, atributos, relaciones, restricciones, `duration_minutes` |
 | Autenticación web | `backend/AUTH.md` | JWT, cookies, CSRF, contraseñas y sesiones |
-| Script SQL canónico | `backend/script.sql` | Esquema físico, CHECKs, índices, consulta de solapamiento, migración |
+| Script SQL canónico | `backend/script.sql` | Esquema físico, CHECKs, índices, consulta de solapamiento y seed |
 | Consigna Plataformas de Desarrollo | `consignas/Final.pdf` | API consumible, dos tipos de usuario, access token, separación, entrega |
 | Web del Parcial 2 | `PARCIAL2_DIFILIPPO_PINERUA_VILCA` | Contratos esperados por los `api.js`, roles, pantallas, mocks |
 
@@ -892,8 +892,6 @@ backend/
 │       ├── money.js
 │       ├── pagination.js
 │       └── response.js
-├── migrations/
-│   └── 2026-12-04-remove-firebase.sql
 ├── scripts/
 │   └── db-setup.js
 └── tests/
@@ -3748,7 +3746,7 @@ Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `4
 - **Charset:** `utf8mb4`, collation `utf8mb4_unicode_ci`.
 - **Base:** `patasana`.
 - **Script canónico:** `backend/script.sql`. No usar el `script.sql` del Parcial 2 (esquema incompatible: `roles`, `password_hash`, IDs `INT` y sin `duration_minutes`).
-- **Bases existentes:** `script.sql` usa `CREATE TABLE IF NOT EXISTS`; si la base `patasana` ya fue creada con otro esquema, ejecutar el script no la convierte. Hay que recrearla o aplicar `migrations/2026-12-04-remove-firebase.sql`.
+- **Reset de base:** `script.sql` elimina y recrea `patasana`, crea las tablas y carga el seed completo. Para aplicar cambios de esquema se vuelve a importar el script desde cero.
 - **Historial:** no tiene tabla; se deriva.
 
 ### 12.2. Tablas
@@ -4116,37 +4114,12 @@ GROUP BY a.id, a.amount;
 
 El saldo no se almacena. Se calcula en cada consulta para evitar desincronización.
 
-### 12.7. Migraciones y seed
+### 12.7. Setup y seed
 
-- **Baseline:** `script.sql` crea la base, las tablas, el admin inicial y los datos demo.
-- **Migraciones futuras:** `migrations/NNN_descripcion.sql`, aplicadas manualmente en Workbench.
-- **Migración ya prevista:** los `ALTER TABLE` comentados en `script.sql` para agregar `duration_minutes` a una base existente.
-- **Migración de foto en `pets`:** columnas `photo_*` y CHECK de consistencia. El bloque está comentado en `script.sql` para bases existentes. No se crea una tabla nueva.
-- **Migración de autenticación:** `migrations/2026-12-04-remove-firebase.sql` deja el esquema web-only y `password_hash` como `NOT NULL`. Es SQL puro y se ejecuta una sola vez.
-
-```sql
-ALTER TABLE pets
-  ADD COLUMN photo_data MEDIUMBLOB NULL
-      COMMENT 'JPEG binario de la foto; máximo 1 MB'
-      AFTER active,
-  ADD COLUMN photo_mime VARCHAR(50) NULL AFTER photo_data,
-  ADD COLUMN photo_size INT UNSIGNED NULL AFTER photo_mime,
-  ADD COLUMN photo_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL
-      AFTER photo_size,
-  ADD COLUMN photo_updated_at TIMESTAMP NULL DEFAULT NULL AFTER photo_sha256,
-  ADD CONSTRAINT chk_pets_photo_consistency CHECK (
-      (photo_data IS NULL AND photo_mime IS NULL AND photo_size IS NULL
-       AND photo_sha256 IS NULL AND photo_updated_at IS NULL)
-      OR
-      (photo_data IS NOT NULL AND photo_mime = 'image/jpeg'
-       AND photo_size BETWEEN 1 AND 1048576
-       AND photo_sha256 IS NOT NULL AND CHAR_LENGTH(photo_sha256) = 64
-       AND photo_updated_at IS NOT NULL)
-  );
-```
-
-- **Seed demo:** al final de `script.sql` se cargan usuarios y datos MySQL de demostración. La sección limpia pagos, turnos, tratamientos, mascotas y usuarios demo antes de insertar. No se ejecuta en producción.
-- **Reset local:** para una base limpia se puede hacer `DROP DATABASE patasana` y volver a ejecutar `script.sql`. La operación es destructiva y nunca debe ejecutarse en producción.
+- **Script único:** `script.sql` elimina y recrea la base `patasana`, crea las tablas y carga el seed completo.
+- **Sin migraciones:** cualquier cambio de esquema se aplica volviendo a importar `script.sql` desde cero.
+- **Contenido del seed:** administrador, usuarios demo, mascotas, tratamientos, turnos y pagos.
+- **Uso:** ejecutar con `npm run db:setup` o desde MySQL Workbench. La operación es destructiva y no debe ejecutarse en producción.
 
 ### 12.8. Usuario de base de datos para la API
 
@@ -4158,7 +4131,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON patasana.* TO 'patasana_app'@'localhost'
 FLUSH PRIVILEGES;
 ```
 
-La API no necesita `CREATE`, `ALTER`, `DROP` ni permisos globales. Las migraciones se ejecutan con un usuario administrador separado.
+La API no necesita `CREATE`, `ALTER`, `DROP` ni permisos globales. El setup se ejecuta con un usuario administrador separado.
 
 ---
 
@@ -4375,7 +4348,7 @@ TZ=America/Argentina/Buenos_Aires
 5. Crear el usuario `patasana_app` con permisos mínimos (§12.8).
 6. El script crea el admin demo `admin@patasana.com` con contraseña `Admin1234`. Cambiarla en producción.
 
-Si la base ya existía con el esquema anterior, ejecutar primero `migrations/2026-12-04-remove-firebase.sql` y después `script.sql`.
+`script.sql` elimina y recrea la base `patasana` antes de crear las tablas y cargar el seed. No hay migraciones.
 
 Comando alternativo (si `mysql` está en PATH):
 
@@ -4572,10 +4545,8 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] Solapamiento transaccional.
 - [x] Pagos parciales y saldo.
 - [x] Columnas `photo_*` en `pets` y CHECK de consistencia.
-- [x] Migración de `duration_minutes`.
-- [x] Migración de foto en `pets`.
 - [x] Seed demo integrado en `script.sql`.
-- [ ] Script ejecutado y verificado en MySQL (pendiente).
+- [x] Script ejecutado y verificado en MySQL.
 
 ### 18.6. Checklist académico
 

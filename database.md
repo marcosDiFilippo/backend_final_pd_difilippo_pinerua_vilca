@@ -157,7 +157,7 @@ CONSTRAINT chk_pets_photo_consistency CHECK (
 )
 ```
 
-**Migración:** el bloque `ALTER TABLE pets` está comentado en `script.sql`. Se ejecuta una sola vez si la tabla ya existía sin las columnas `photo_*`. Si la base se crea desde cero, las columnas ya están en `CREATE TABLE pets`.
+**Script:** `script.sql` crea la tabla `pets` con las columnas `photo_*` y el CHECK de consistencia desde cero.
 
 **Backup:** `mysqldump` incluye los BLOB. Hay que probar la restauración y calcular el crecimiento: una foto de 200 KB por mascota suma aproximadamente 200 MB cada 1.000 mascotas.
 
@@ -332,5 +332,4 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 
 ## 3. Scripts
 
-- `script.sql`: crea el esquema completo, el administrador inicial y los datos demo. Se puede ejecutar con `npm run db:setup` o desde MySQL Workbench. Al final limpia y recarga los datos de demostración.
-- `migrations/2026-12-04-remove-firebase.sql`: migración SQL pura para bases existentes. Deja el esquema web-only y `password_hash` como `NOT NULL`. Requiere que todos los usuarios tengan contraseña.
+- `script.sql`: setup completo. Elimina y recrea la base `patasana`, crea el esquema, el administrador inicial y los datos demo. Se puede ejecutar con `npm run db:setup` o desde MySQL Workbench. No hay migraciones.

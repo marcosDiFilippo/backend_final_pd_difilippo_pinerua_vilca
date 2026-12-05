@@ -259,7 +259,7 @@ npm run db:setup
 npm run dev
 ```
 
-Si la base ya existía con el esquema anterior, ejecutar primero `migrations/2026-12-04-remove-firebase.sql` y después `npm run db:setup`.
+`npm run db:setup` ejecuta `script.sql`, que elimina y recrea la base `patasana` antes de cargar el esquema y el seed. No hay migraciones.
 
 ### 10.1. Administrador inicial
 

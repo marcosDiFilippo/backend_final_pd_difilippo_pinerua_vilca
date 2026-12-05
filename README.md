@@ -531,8 +531,7 @@ Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no debe
 ## 12. Documentación relacionada
 
 - `database.md`: documentación del dominio relacional, tablas, atributos, relaciones y restricciones.
-- `script.sql`: script SQL para crear la base, las tablas y cargar los datos demo.
-- `migrations/2026-12-04-remove-firebase.sql`: migración para bases existentes que elimina las columnas obsoletas de autenticación externa.
+- `script.sql`: setup completo. Elimina y recrea la base, crea las tablas y carga los datos demo.
 - `AUTH.md`: implementación de autenticación web con JWT.
 - `api.md`: especificación de la API REST.
 
