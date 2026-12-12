@@ -73,3 +73,22 @@ test('availability rechaza duracion invalida', () => {
 
     assert.equal(result.success, false);
 });
+
+test('availability acepta excludeAppointmentId', () => {
+    const result = availabilityQuerySchema.safeParse({
+        date: '2026-12-02',
+        excludeAppointmentId: '15',
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(result.data.excludeAppointmentId, 15);
+});
+
+test('availability rechaza excludeAppointmentId invalido', () => {
+    const result = availabilityQuerySchema.safeParse({
+        date: '2026-12-02',
+        excludeAppointmentId: 'abc',
+    });
+
+    assert.equal(result.success, false);
+});

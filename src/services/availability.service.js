@@ -54,9 +54,51 @@ async function getAvailability(veterinarianId, reqUser, query) {
         );
     }
 
+    let excludeAppointmentId = null;
+
+    if (query.excludeAppointmentId !== undefined) {
+        if (reqUser.role === 'client') {
+            throw new AppError(
+                403,
+                'FORBIDDEN',
+                'No tenes permisos para excluir turnos de la disponibilidad.'
+            );
+        }
+
+        const excluded = await appointments.findById(
+            query.excludeAppointmentId
+        );
+
+        if (
+            !excluded ||
+            Number(excluded.veterinarian_id) !== Number(veterinarianId) ||
+            String(excluded.appointment_date).slice(0, 10) !== query.date
+        ) {
+            throw new AppError(
+                422,
+                'INVALID_EXCLUDE_APPOINTMENT',
+                'El turno a excluir no corresponde al veterinario y fecha consultados.'
+            );
+        }
+
+        if (
+            reqUser.role === 'veterinarian' &&
+            Number(excluded.veterinarian_id) !== Number(reqUser.id)
+        ) {
+            throw new AppError(
+                404,
+                'APPOINTMENT_NOT_FOUND',
+                'El turno no existe.'
+            );
+        }
+
+        excludeAppointmentId = Number(excluded.id);
+    }
+
     const busyRows = await appointments.listBusyIntervals(
         veterinarianId,
-        query.date
+        query.date,
+        excludeAppointmentId
     );
 
     const busy = busyRows.map((row) => {

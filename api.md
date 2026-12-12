@@ -1162,7 +1162,7 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | `GET /appointments` | 🟡 propios | 🟡 asignados | 👁 todos | 👁 todos |
 | `POST /appointments` | 🟡 propio, pending | 🟡 solo sesiones propias | ✅ | ✅ |
 | `GET /appointments/:id` | 🟡 propio | 🟡 asignado | 👁 | 👁 |
-| `PUT /appointments/:id` | ❌ | ❌ | ✅ | ✅ |
+| `PUT /appointments/:id` | ❌ | 🟡 propio | ✅ | ✅ |
 | `PATCH /appointments/:id` | 🟡 cancelar propio | 🟡 propio | ✅ | ✅ |
 | `DELETE /appointments/:id` | ❌ | 🟡 propio | ✅ | ✅ |
 | `GET /treatments` | 🟡 propios | 🟡 propios | 👁 todos | 👁 todos |
@@ -1796,6 +1796,7 @@ Debe enviarse al menos un campo.
 |---|---|---|---|---|
 | `date` | date | Sí | — | `YYYY-MM-DD`; cliente: hoy o futuro |
 | `durationMinutes` | entero | No | 30 | 30–510, múltiplo de 30 |
+| `excludeAppointmentId` | entero | No | — | Excluye un turno del cálculo; solo staff y debe pertenecer al veterinario/fecha |
 
 **Headers:** `Authorization`, `Accept`.
 
@@ -1806,6 +1807,7 @@ Debe enviarse al menos un campo.
 - Fecha válida; cliente no puede consultar fechas pasadas.
 - Duración válida.
 - El cierre no puede superar 17:30.
+- `excludeAppointmentId`, si se informa, debe existir, pertenecer al veterinario/fecha y el solicitante debe ser staff; un veterinario solo puede excluir un turno propio.
 
 **Flujo:**
 1. Validar veterinario y fecha.
@@ -1833,7 +1835,7 @@ Debe enviarse al menos un campo.
 }
 ```
 
-**Errores:** `401`, `403`, `404 VETERINARIAN_NOT_FOUND`, `422 VALIDATION_ERROR`/`PAST_DATE_NOT_ALLOWED`/`INVALID_DURATION`, `500`.
+**Errores:** `401`, `403`, `404 VETERINARIAN_NOT_FOUND`, `422 VALIDATION_ERROR`/`PAST_DATE_NOT_ALLOWED`/`INVALID_DURATION`/`INVALID_EXCLUDE_APPOINTMENT`, `500`.
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` de intervalos no cancelados.  
@@ -2513,7 +2515,7 @@ Debe enviarse al menos un campo.
 **Descripción:** reemplaza todos los datos administrativos del turno.
 
 **Autenticación:** requerida.  
-**Autorización:** `receptionist` y `admin`.
+**Autorización:** `veterinarian`, `receptionist` y `admin`. El veterinario solo puede reemplazar sus propios turnos.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
@@ -2579,7 +2581,7 @@ Debe enviarse al menos un campo.
 
 **Errores:** `401`, `403`, `404 APPOINTMENT_NOT_FOUND`/`PET_NOT_FOUND`/`TREATMENT_NOT_FOUND`, `409 SLOT_OVERLAP`/`INVALID_STATE_TRANSITION`/`APPOINTMENT_HAS_PAYMENTS`/`AMOUNT_BELOW_PAID`/`TREATMENT_SESSIONS_EXCEEDED`/`TREATMENT_NOT_ACTIVE`, `422 VALIDATION_ERROR`/`INVALID_TIME`/`INVALID_DURATION`/`OUT_OF_SCHEDULE`/`TREATMENT_MISMATCH`/`INVALID_VETERINARIAN`/`INACTIVE_PET`, `500`.
 
-**Efectos:** reemplaza los datos del turno. No elimina pagos.  
+**Efectos:** reemplaza los datos del turno. No elimina pagos. El veterinario asignado solo puede operar sobre sus propios turnos.
 **Persistencia:** `UPDATE appointments` dentro de una transacción.  
 **Consideraciones:** `PUT` es administrativo. El veterinario y el cliente usan `PATCH`.
 
@@ -3385,6 +3387,7 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `422` | `PAST_DATE_NOT_ALLOWED` | No se permiten fechas pasadas. | Cliente |
 | `422` | `INVALID_TIME` | La hora debe estar en bloques de 30 minutos. | Grilla |
 | `422` | `INVALID_DURATION` | La duración debe ser múltiplo de 30 entre 30 y 510. | Duración |
+| `422` | `INVALID_EXCLUDE_APPOINTMENT` | El turno excluido no corresponde al veterinario y fecha. | Disponibilidad |
 | `422` | `OUT_OF_SCHEDULE` | El turno no puede terminar después de las 17:30. | Fin |
 | `422` | `INVALID_AMOUNT` | El importe debe ser mayor o igual a 0. | Monto |
 | `422` | `INVALID_METHOD` | El medio de pago no es válido. | Enum |

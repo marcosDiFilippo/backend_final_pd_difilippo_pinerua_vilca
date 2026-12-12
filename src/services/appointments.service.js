@@ -17,7 +17,7 @@ const { clinicNow } = require('../utils/clinic-time');
 const { AppError } = require('../utils/errors');
 
 const ALL_ROLES = ['client', 'veterinarian', 'receptionist', 'admin'];
-const ADMIN_ROLES = ['receptionist', 'admin'];
+const EDIT_ROLES = ['veterinarian', 'receptionist', 'admin'];
 const DELETE_ROLES = ['veterinarian', 'receptionist', 'admin'];
 
 const PATCH_FIELDS = [
@@ -748,7 +748,7 @@ async function patch(id, data, reqUser) {
 async function replace(id, data, reqUser) {
     assertRole(
         reqUser,
-        ADMIN_ROLES,
+        EDIT_ROLES,
         'No tenes permisos para reemplazar turnos.'
     );
 
@@ -761,6 +761,8 @@ async function replace(id, data, reqUser) {
             'El turno no existe.'
         );
     }
+
+    assertScope(current, reqUser);
 
     if (current.status === 'completed' || current.status === 'cancelled') {
         throw new AppError(

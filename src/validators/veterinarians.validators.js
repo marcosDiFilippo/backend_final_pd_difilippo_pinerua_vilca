@@ -28,6 +28,11 @@ const availabilityQuerySchema = z.object({
             message: 'La duracion debe ser multiplo de 30 minutos.',
         })
         .default(30),
+    excludeAppointmentId: z.coerce
+        .number()
+        .int()
+        .positive()
+        .optional(),
 });
 
 module.exports = {

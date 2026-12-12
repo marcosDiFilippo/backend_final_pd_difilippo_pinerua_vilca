@@ -249,15 +249,30 @@ async function sumPayments(appointmentId, connection = pool) {
     return Number(rows[0].paid);
 }
 
-async function listBusyIntervals(veterinarianId, appointmentDate, connection = pool) {
+async function listBusyIntervals(
+    veterinarianId,
+    appointmentDate,
+    excludeAppointmentId = null,
+    connection = pool
+) {
+    const conditions = [
+        'veterinarian_id = ?',
+        'appointment_date = ?',
+        "status <> 'cancelled'",
+    ];
+    const params = [veterinarianId, appointmentDate];
+
+    if (excludeAppointmentId !== null) {
+        conditions.push('id <> ?');
+        params.push(excludeAppointmentId);
+    }
+
     const [rows] = await connection.execute(
         `SELECT appointment_time, duration_minutes
         FROM appointments
-        WHERE veterinarian_id = ?
-            AND appointment_date = ?
-            AND status <> 'cancelled'
+        WHERE ${conditions.join(' AND ')}
         ORDER BY appointment_time ASC`,
-        [veterinarianId, appointmentDate]
+        params
     );
 
     return rows;

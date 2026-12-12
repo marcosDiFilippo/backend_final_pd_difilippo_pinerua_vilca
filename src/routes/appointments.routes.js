@@ -45,7 +45,7 @@ router.get(
 router.put(
   '/:id',
   authenticateWeb,
-  requireRole('receptionist', 'admin'),
+  requireRole('veterinarian', 'receptionist', 'admin'),
   requireCsrf,
   validate(appointmentIdSchema, 'params'),
   validate(putAppointmentSchema),
