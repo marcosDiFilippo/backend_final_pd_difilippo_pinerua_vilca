@@ -110,23 +110,6 @@ function assertPatchFields(reqUser, data) {
             'El cliente solo puede cancelar el turno.'
         );
     }
-
-    if (
-        ADMIN_ROLES.includes(reqUser.role) &&
-        data.status === 'completed'
-    ) {
-        throw new AppError(
-            422,
-            'FORBIDDEN_FIELD',
-            'Solo el veterinario asignado puede completar el turno.',
-            [
-                {
-                    field: 'status',
-                    message: 'Solo el veterinario asignado puede completar el turno.',
-                },
-            ]
-        );
-    }
 }
 
 function validatePet(pet, reqUser) {

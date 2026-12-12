@@ -620,14 +620,14 @@ sequenceDiagram
 
 ### 6.5. `CU-07` — Atención y cierre de turno
 
-**Actor:** veterinario asignado.  
-**Objetivo:** marcar el turno como realizado y registrar observaciones.  
-**Precondiciones:** turno `pending/confirmed` del veterinario.  
+**Actor:** veterinario asignado, recepción o admin.
+**Objetivo:** marcar el turno como realizado y registrar observaciones.
+**Precondiciones:** turno `pending/confirmed`; el veterinario solo puede operar sus propios turnos.
 **Flujo principal:**
-1. El veterinario consulta su agenda (`GET /appointments?from=&to=`).
+1. El actor consulta la agenda (`GET /appointments?from=&to=`).
 2. Abre el detalle (`GET /appointments/:id`).
 3. Envía `PATCH /appointments/:id` con `status: "completed"` y `notes`.
-4. La API valida ownership, estado y notas.
+4. La API valida alcance, estado y notas.
 5. Devuelve el turno actualizado.
 **Excepciones:** turno ajeno (`403`); estado inválido (`409`); notas faltantes (`422`).  
 **Postcondiciones:** turno en historial. El tratamiento no se cierra automáticamente.  
@@ -1175,7 +1175,7 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | `GET /payments/:id` | 🟡 propio | ❌ | 👁 | 👁 |
 | `GET /reports/summary` | ❌ | ❌ | ❌ | ✅ |
 
-**Matices de la matriz:** en turnos, `admin` y `receptionist` no marcan un turno como `completed` (eso es del veterinario asignado), pero sí pueden enviar `notes`, reprogramar y cambiar importes; el veterinario no reprograma turnos ni cambia importes (eso es administrativo); el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio. En tratamientos, `receptionist` y `admin` tienen ABM completo y el veterinario solo opera los propios.
+**Matices de la matriz:** en turnos, `admin`, `receptionist` y el `veterinarian` asignado pueden marcar un turno `confirmed` como `completed` registrando `notes`; el veterinario solo opera sus propios turnos, mientras que recepción y admin operan cualquiera. Recepción y admin también reprograman y cambian importes; el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio. En tratamientos, `receptionist` y `admin` tienen ABM completo y el veterinario solo opera los propios.
 
 ### 9.7. Reglas de ownership
 
@@ -2454,8 +2454,8 @@ Debe enviarse al menos un campo.
 **Reglas por rol:**
 - **Client:** solo `status: "cancelled"` sobre un turno propio `pending/confirmed` y antes del inicio. Cualquier otro campo → `422 FORBIDDEN_FIELD`.
 - **Veterinarian:** solo sus turnos. Puede confirmar, completar (con `notes` no vacío), cancelar, cambiar motivo y notas. **No** reprograma ni cambia veterinario, duración o importe (eso lo hace recepción/admin).
-- **Receptionist:** cualquier turno. Puede confirmar, cancelar, reprogramar, cambiar veterinario/motivo/importe y enviar `notes`. No puede marcar `completed`.
-- **Admin:** igual que recepción; no reemplaza al veterinario en el cierre clínico.
+- **Receptionist:** cualquier turno. Puede confirmar, completar (con `notes` no vacío), cancelar, reprogramar, cambiar veterinario/motivo/importe y enviar `notes`.
+- **Admin:** igual que recepción. Puede marcar turnos `confirmed` como `completed` registrando `notes`.
 
 **Validaciones:**
 - Transición permitida (§4.5).
@@ -2463,7 +2463,7 @@ Debe enviarse al menos un campo.
 - Si se cambia `amount`, no puede ser menor a `SUM(payments.amount)` → `409 AMOUNT_BELOW_PAID`.
 - Si se cancela y hay pagos, `409 APPOINTMENT_HAS_PAYMENTS`.
 - Si el cliente cancela después del inicio, `409 CANCELLATION_NOT_ALLOWED`.
-- Si se completa, `notes` no vacío para veterinario → `422 NOTES_REQUIRED`.
+- Si se completa, `notes` no vacío para cualquier rol autorizado → `422 NOTES_REQUIRED`.
 - Si el turno tiene tratamiento, el veterinario no se puede reasignar.
 - Completar una sesión **no** actualiza automáticamente el tratamiento.
 
@@ -2497,7 +2497,7 @@ Debe enviarse al menos un campo.
 | `409` | `AMOUNT_BELOW_PAID` | El nuevo importe es menor a lo pagado |
 | `409` | `TREATMENT_SESSIONS_EXCEEDED` | Sesiones excedidas |
 | `422` | `VALIDATION_ERROR` / `FORBIDDEN_FIELD` | Datos inválidos o campo no permitido |
-| `422` | `NOTES_REQUIRED` | El veterinario completa sin notas |
+| `422` | `NOTES_REQUIRED` | El turno se completa sin notas |
 | `500` | `INTERNAL_ERROR` | Error inesperado |
 
 **Efectos:** modifica `Appointment`; puede cancelar una sesión.  
@@ -3393,7 +3393,7 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 | `422` | `INVALID_VETERINARIAN` | El veterinario debe estar activo. | Appointment, Treatment |
 | `422` | `TREATMENT_REQUIRED` | El veterinario debe indicar un tratamiento propio. | POST appointment |
 | `422` | `TREATMENT_MISMATCH` | El tratamiento no corresponde a la mascota/veterinario. | Sesión |
-| `422` | `NOTES_REQUIRED` | El veterinario debe registrar notas para completar. | PATCH appointment |
+| `422` | `NOTES_REQUIRED` | Se debe registrar notas para completar el turno. | PATCH appointment |
 | `422` | `INACTIVE_PET` | La mascota está inactiva. | POST/PUT appointment |
 | `422` | `INVALID_BIRTH_DATE` | La fecha de nacimiento no puede ser futura. | Pet |
 | `422` | `INVALID_WEIGHT` | El peso debe ser mayor que cero. | Pet |
@@ -3888,9 +3888,9 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 | Appointments | Cancelado no bloquea | Se puede reservar el mismo horario |
 | Appointments | Cliente envía amount/status/notes | `422 FORBIDDEN_FIELD` |
 | Appointments | Staff envía notes | `201`/`200` con notas guardadas |
-| Appointments | Vet completa sin notas | `422 NOTES_REQUIRED` |
-| Appointments | Vet completa con notas | `200`, estado `completed` |
-| Appointments | Recepción intenta completar | `422 FORBIDDEN_FIELD` |
+| Appointments | Cualquier rol autorizado completa sin notas | `422 NOTES_REQUIRED` |
+| Appointments | Veterinario, recepción o admin completa con notas | `200`, estado `completed` |
+| Appointments | Veterinario completa un turno ajeno | `404 APPOINTMENT_NOT_FOUND` |
 | Appointments | Cliente cancela antes del inicio | `200`, estado `cancelled` |
 | Appointments | Cliente cancela después del inicio | `409 CANCELLATION_NOT_ALLOWED` |
 | Appointments | Cancelar con pagos | `409 APPOINTMENT_HAS_PAYMENTS` |

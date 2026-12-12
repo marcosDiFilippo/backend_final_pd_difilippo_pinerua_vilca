@@ -231,7 +231,7 @@ Las siguientes reglas definen el comportamiento esperado de las funcionalidades 
 - La disponibilidad debe comprobarse en el backend y de forma transaccional para evitar que dos solicitudes simultáneas reserven el mismo horario.
 - El cliente crea turnos `pending` y no puede reservar fechas ni horarios pasados.
 - Recepción, admin y veterinario crean turnos `confirmed` y pueden registrar fechas pasadas para atenciones históricas.
-- Solo el veterinario asignado puede completar un turno y debe registrar notas.
+- El veterinario asignado, recepción y admin pueden completar un turno confirmado registrando notas.
 - Veterinario, recepción y admin pueden enviar `notes`; el cliente no.
 - `PUT` reemplaza todo el turno y `PATCH` lo modifica parcialmente. El cliente solo usa `PATCH` para cancelar.
 - `DELETE` elimina físicamente el turno y sus pagos asociados dentro de una transacción.
