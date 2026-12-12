@@ -241,8 +241,8 @@ async function listPayments(appointmentId, connection = pool) {
 async function sumPayments(appointmentId, connection = pool) {
     const [rows] = await connection.execute(
         `SELECT COALESCE(SUM(amount), 0) AS paid
-       FROM payments
-      WHERE appointment_id = ?`,
+            FROM payments
+            WHERE appointment_id = ?`,
         [appointmentId]
     );
 
@@ -252,11 +252,11 @@ async function sumPayments(appointmentId, connection = pool) {
 async function listBusyIntervals(veterinarianId, appointmentDate, connection = pool) {
     const [rows] = await connection.execute(
         `SELECT appointment_time, duration_minutes
-       FROM appointments
-      WHERE veterinarian_id = ?
-        AND appointment_date = ?
-        AND status <> 'cancelled'
-      ORDER BY appointment_time ASC`,
+        FROM appointments
+        WHERE veterinarian_id = ?
+            AND appointment_date = ?
+            AND status <> 'cancelled'
+        ORDER BY appointment_time ASC`,
         [veterinarianId, appointmentDate]
     );
 

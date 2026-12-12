@@ -6,13 +6,15 @@ const {
     OPENING_MINUTES,
     CLOSING_MINUTES,
     SLOT_MINUTES,
-    intervalsOverlap,
     isValidDuration,
     isPastDate,
     minutesToTime,
     normalizeTime,
     timeToMinutes,
 } = require('../domain/rules/appointment.rules');
+const {
+    buildAvailableSlots,
+} = require('../domain/rules/availability.rules');
 
 async function getAvailability(veterinarianId, reqUser, query) {
     const veterinarian = await users.findById(veterinarianId);
@@ -65,30 +67,16 @@ async function getAvailability(veterinarianId, reqUser, query) {
         };
     });
 
-    const slots = [];
-
-    for (
-        let start = OPENING_MINUTES;
-        start + durationMinutes <= CLOSING_MINUTES;
-        start += SLOT_MINUTES
-    ) {
-        if (
-            reqUser.role === 'client' &&
-            query.date === now.date &&
-            start <= now.minutes
-        ) {
-            continue;
-        }
-
-        const end = start + durationMinutes;
-        const overlaps = busy.some((interval) =>
-            intervalsOverlap(start, end, interval.start, interval.end)
-        );
-
-        if (!overlaps) {
-            slots.push(minutesToTime(start));
-        }
-    }
+    const slots = buildAvailableSlots({
+        openingMinutes: OPENING_MINUTES,
+        closingMinutes: CLOSING_MINUTES,
+        slotMinutes: SLOT_MINUTES,
+        durationMinutes,
+        busy,
+        date: query.date,
+        now,
+        isClient: reqUser.role === 'client',
+    });
 
     return {
         veterinarianId: Number(veterinarian.id),
