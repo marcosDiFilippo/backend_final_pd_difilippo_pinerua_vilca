@@ -21,6 +21,24 @@ async function create(paymentData, connection = pool) {
     return result.insertId;
 }
 
+async function lockById(id, connection = pool) {
+    const [rows] = await connection.execute(
+        `SELECT
+            id,
+            appointment_id,
+            amount,
+            method,
+            payment_date,
+            registered_by_id
+        FROM payments
+        WHERE id = ?
+        FOR UPDATE`,
+        [id]
+    );
+
+    return rows[0] || null;
+}
+
 async function findById(id, connection = pool) {
     const [rows] = await connection.execute(
         `SELECT
@@ -48,16 +66,16 @@ async function findById(id, connection = pool) {
 }
 
 async function list({
-    ownerId,
-    appointmentId,
-    from,
-    to,
-    method,
-    sort = 'paymentDate',
-    order = 'desc',
-    limit = 20,
-    offset = 0,
-}) {
+                        ownerId,
+                        appointmentId,
+                        from,
+                        to,
+                        method,
+                        sort = 'paymentDate',
+                        order = 'desc',
+                        limit = 20,
+                        offset = 0,
+                    }) {
     const conditions = [];
     const params = [];
 
@@ -126,12 +144,12 @@ async function list({
 }
 
 async function count({
-    ownerId,
-    appointmentId,
-    from,
-    to,
-    method,
-}) {
+                         ownerId,
+                         appointmentId,
+                         from,
+                         to,
+                         method,
+                     }) {
     const conditions = [];
     const params = [];
 
@@ -175,9 +193,53 @@ async function count({
     return Number(rows[0].total);
 }
 
+async function update(id, changes, connection = pool) {
+    const fields = [];
+    const values = [];
+
+    if (changes.amount !== undefined) {
+        fields.push('amount = ?');
+        values.push(changes.amount);
+    }
+
+    if (changes.method !== undefined) {
+        fields.push('method = ?');
+        values.push(changes.method);
+    }
+
+    if (changes.paymentDate !== undefined) {
+        fields.push('payment_date = ?');
+        values.push(changes.paymentDate);
+    }
+
+    if (fields.length === 0) {
+        return;
+    }
+
+    values.push(id);
+
+    await connection.execute(
+        `UPDATE payments
+            SET ${fields.join(', ')}
+          WHERE id = ?`,
+        values
+    );
+}
+
+async function remove(id, connection = pool) {
+    await connection.execute(
+        `DELETE FROM payments
+          WHERE id = ?`,
+        [id]
+    );
+}
+
 module.exports = {
     create,
+    lockById,
     findById,
     list,
     count,
+    update,
+    remove,
 };

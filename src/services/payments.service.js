@@ -197,8 +197,137 @@ async function create(reqUser, data) {
     return getById(createdId, reqUser);
 }
 
+async function update(id, data, reqUser) {
+    assertRole(
+        reqUser,
+        REGISTER_ROLES,
+        'No tenes permisos para modificar pagos.'
+    );
+
+    const connection = await pool.getConnection();
+
+    try {
+        await connection.beginTransaction();
+
+        const current = await payments.lockById(id, connection);
+
+        if (!current) {
+            throw new AppError(
+                404,
+                'PAYMENT_NOT_FOUND',
+                'El pago no existe.'
+            );
+        }
+
+        const appointment = await appointments.lockById(
+            current.appointment_id,
+            connection
+        );
+
+        if (!appointment) {
+            throw new AppError(
+                404,
+                'APPOINTMENT_NOT_FOUND',
+                'El turno no existe.'
+            );
+        }
+
+        if (appointment.status === 'cancelled') {
+            throw new AppError(
+                409,
+                'APPOINTMENT_CANCELLED',
+                'No se pueden modificar pagos de turnos cancelados.'
+            );
+        }
+
+        if (data.amount !== undefined) {
+            const paid = await appointments.sumPayments(
+                current.appointment_id,
+                connection
+            );
+
+            const otherPaidCents = Math.round(
+                (paid - Number(current.amount)) * 100
+            );
+            const nextAmountCents = Math.round(
+                Number(data.amount) * 100
+            );
+            const appointmentAmountCents = Math.round(
+                Number(appointment.amount) * 100
+            );
+
+            if (
+                otherPaidCents + nextAmountCents >
+                appointmentAmountCents
+            ) {
+                throw new AppError(
+                    409,
+                    'PAYMENT_EXCEEDS_BALANCE',
+                    'El pago supera el saldo pendiente del turno.'
+                );
+            }
+        }
+
+        const changes = {};
+
+        if (data.amount !== undefined) {
+            changes.amount = data.amount;
+        }
+        if (data.method !== undefined) {
+            changes.method = data.method;
+        }
+        if (data.paymentDate !== undefined) {
+            changes.paymentDate = toMysqlDateTime(data.paymentDate);
+        }
+
+        await payments.update(id, changes, connection);
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+
+    return getById(id, reqUser);
+}
+
+async function remove(id, reqUser) {
+    assertRole(
+        reqUser,
+        REGISTER_ROLES,
+        'No tenes permisos para eliminar pagos.'
+    );
+
+    const connection = await pool.getConnection();
+
+    try {
+        await connection.beginTransaction();
+
+        const current = await payments.lockById(id, connection);
+
+        if (!current) {
+            throw new AppError(
+                404,
+                'PAYMENT_NOT_FOUND',
+                'El pago no existe.'
+            );
+        }
+
+        await payments.remove(id, connection);
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
 module.exports = {
     getById,
     list,
     create,
+    update,
+    remove,
 };

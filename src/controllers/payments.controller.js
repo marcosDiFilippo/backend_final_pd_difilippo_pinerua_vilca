@@ -34,8 +34,29 @@ async function getById(req, res) {
     });
 }
 
+async function update(req, res) {
+    const payment = await paymentsService.update(
+        req.params.id,
+        req.body,
+        req.user
+    );
+
+    res.json({
+        success: true,
+        data: payment,
+    });
+}
+
+async function remove(req, res) {
+    await paymentsService.remove(req.params.id, req.user);
+
+    res.status(204).end();
+}
+
 module.exports = {
     list,
     create,
     getById,
+    update,
+    remove,
 };

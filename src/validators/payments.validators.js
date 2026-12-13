@@ -4,29 +4,43 @@ const paymentIdSchema = z.object({
     id: z.coerce.number().int().positive(),
 });
 
+const amountField = z
+    .number()
+    .positive()
+    .max(99999999.99)
+    .refine(
+        (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
+        {
+            message: 'El importe debe tener como máximo dos decimales.',
+        }
+    );
+
+const paymentDateField = z
+    .string()
+    .datetime({ offset: true })
+    .refine((value) => new Date(value) <= new Date(), {
+        message: 'La fecha del pago no puede ser futura.',
+    });
+
 const createPaymentSchema = z
     .object({
         appointmentId: z.number().int().positive(),
-        amount: z
-            .number()
-            .positive()
-            .max(99999999.99)
-            .refine(
-                (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
-                {
-                    message: 'El importe debe tener como máximo dos decimales.',
-                }
-            ),
+        amount: amountField,
         method: z.enum(['cash', 'transfer', 'card']),
-        paymentDate: z
-            .string()
-            .datetime({ offset: true })
-            .refine((value) => new Date(value) <= new Date(), {
-                message: 'La fecha del pago no puede ser futura.',
-            })
-            .optional(),
+        paymentDate: paymentDateField.optional(),
     })
     .strict();
+
+const updatePaymentSchema = z
+    .object({
+        amount: amountField.optional(),
+        method: z.enum(['cash', 'transfer', 'card']).optional(),
+        paymentDate: paymentDateField.optional(),
+    })
+    .strict()
+    .refine((value) => Object.keys(value).length > 0, {
+        message: 'Hay que enviar al menos un campo para actualizar.',
+    });
 
 const listPaymentsQuerySchema = z
     .object({
@@ -51,5 +65,6 @@ const listPaymentsQuerySchema = z
 module.exports = {
     paymentIdSchema,
     createPaymentSchema,
+    updatePaymentSchema,
     listPaymentsQuerySchema,
 };

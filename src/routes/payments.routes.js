@@ -10,6 +10,7 @@ const { validate } = require('../middlewares/validate');
 const {
     paymentIdSchema,
     createPaymentSchema,
+    updatePaymentSchema,
     listPaymentsQuerySchema,
 } = require('../validators/payments.validators');
 
@@ -38,6 +39,25 @@ router.get(
     requireRole('client', 'receptionist', 'admin'),
     validate(paymentIdSchema, 'params'),
     paymentsController.getById
+);
+
+router.patch(
+    '/:id',
+    authenticateWeb,
+    requireRole('receptionist', 'admin'),
+    requireCsrf,
+    validate(paymentIdSchema, 'params'),
+    validate(updatePaymentSchema),
+    paymentsController.update
+);
+
+router.delete(
+    '/:id',
+    authenticateWeb,
+    requireRole('receptionist', 'admin'),
+    requireCsrf,
+    validate(paymentIdSchema, 'params'),
+    paymentsController.remove
 );
 
 module.exports = router;
