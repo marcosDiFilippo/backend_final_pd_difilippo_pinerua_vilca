@@ -1,17 +1,19 @@
 # PataSana — Documentación de la base de datos
 
+**Última actualización:** 13/12/2026
+
 ## 1. Dominio
 
 PataSana es un sistema de gestión para una clínica veterinaria. Permite administrar usuarios, mascotas, turnos, tratamientos y pagos, con funcionalidades diferenciadas según el rol de cada usuario.
 
-La base de datos relacional **MySQL** será la fuente de verdad de toda la información propia del negocio.
+La base de datos relacional **MySQL** es la fuente de verdad de toda la información propia del negocio.
 
-La autenticación será exclusivamente web:
+La autenticación es exclusivamente web:
 
 - Contraseña propia con bcrypt y JWT emitido por Express.
 - Las sesiones se guardan en `auth_tokens`.
-- Cada usuario de PataSana tendrá un registro en `users`.
-- Todos los usuarios tendrán `password_hash`.
+- Cada usuario de PataSana tiene un registro en `users`.
+- Todos los usuarios tienen `password_hash`.
 - Los roles y el estado de los usuarios se consultan en MySQL. No se confía en un rol enviado por el cliente.
 
 ### Roles
@@ -21,13 +23,13 @@ La autenticación será exclusivamente web:
 - `receptionist`: personal de recepción.
 - `admin`: administrador del sistema.
 
-El historial clínico no será una tabla independiente. Se obtendrá a partir de los turnos realizados y los tratamientos asociados a cada mascota.
+El historial clínico no es una tabla independiente. Se obtiene a partir de los turnos realizados y los tratamientos asociados a cada mascota.
 
 ## 2. Tablas
 
-La primera versión de la base de datos tendrá seis tablas principales: `users`, `auth_tokens`, `pets`, `appointments`, `treatments` y `payments`.
+La base de datos tiene seis tablas principales: `users`, `auth_tokens`, `pets`, `appointments`, `treatments` y `payments`.
 
-Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas utilizarán el motor InnoDB para permitir relaciones y transacciones.
+Todos los identificadores son `BIGINT UNSIGNED` autoincrementales. Las tablas utilizan el motor InnoDB para permitir relaciones y transacciones.
 
 ### 2.1. `users`
 
@@ -83,7 +85,7 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - `token_hash` es único.
 - `user_id` referencia `users.id` con `ON DELETE CASCADE`.
 - Se indexan `user_id`, `expires_at` y `revoked_at`.
-- Los tokens vencidos o revocados se eliminan con un job de limpieza.
+- Los tokens vencidos o revocados permanecen en la tabla; no hay job de limpieza automático en esta versión.
 
 ### 2.2. `pets`
 
@@ -113,7 +115,7 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - `owner_id` es una clave foránea que referencia `users.id`.
 - `name` y `species` son obligatorios.
 - `weight`, cuando se informa, debe ser mayor que cero.
-- `birth_date`, cuando se informa, no puede ser posterior a la fecha actual.
+- `birth_date`, cuando se informa, no puede ser posterior a la fecha actual. Esta regla se valida en la API; MySQL no tiene un CHECK para ella.
 - `active` es obligatorio y por defecto vale `TRUE`.
 
 ### 2.3. `appointments`
@@ -123,7 +125,7 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 | Atributo | Tipo | Descripción |
 |---|---|---|
 | `id` | BIGINT UNSIGNED | Identificador del turno. |
-| `pet_id` | BIGINT UNSIGNED | Mascota que será atendida. |
+| `pet_id` | BIGINT UNSIGNED | Mascota atendida. |
 | `veterinarian_id` | BIGINT UNSIGNED | Usuario veterinario asignado. |
 | `treatment_id` | BIGINT UNSIGNED | Tratamiento asociado; puede ser nulo. |
 | `appointment_date` | DATE | Fecha del turno. |
@@ -151,7 +153,7 @@ Todos los identificadores serán `BIGINT UNSIGNED` autoincrementales. Las tablas
 - `status` solo admite `pending`, `confirmed`, `completed` o `cancelled`.
 - `amount` debe ser mayor o igual a cero.
 - `duration_minutes` es obligatorio, por defecto vale `30`, debe ser múltiplo de 30 y estar entre 30 y 510.
-- `appointment_time` debe estar entre 09:00 y 17:30, en bloques de 30 minutos, y el turno completo no puede terminar después de las 17:30.
+- `appointment_time` debe estar entre 09:00 y 17:30, en bloques de 30 minutos, y el turno completo no puede terminar después de las 17:30. Por eso, para un turno de 30 minutos el último inicio válido es 17:00.
 - Se agregan índices para consultar la agenda por veterinario y fecha, y los turnos de una mascota.
 - No se deben asignar dos turnos activos del mismo veterinario cuyos intervalos se superpongan. Ejemplo: un turno de 09:00 con 60 minutos ocupa 09:00–10:00; otro turno a las 09:30 no es válido.
 - Los turnos cancelados no deben bloquear un horario.
@@ -186,7 +188,7 @@ La agenda web puede enviar `start` y `end` a FullCalendar y calcular la altura d
 altura = (duration_minutes / 30) * altura_bloque_30_min
 ```
 
-La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, para que ambos clientes rendericen el turno de forma consistente.
+La API expone el campo como `durationMinutes`, con valor por defecto 30, para que la web renderice el turno de forma consistente.
 
 ### 2.4. `treatments`
 
@@ -273,17 +275,22 @@ La API debe exponer el campo como `durationMinutes`, con valor por defecto 30, p
 
 ### Consideraciones de integridad
 
-- Las claves foráneas utilizarán `ON DELETE RESTRICT` para evitar borrar usuarios, mascotas, turnos o tratamientos que tengan información relacionada. La baja operativa se realizará mediante estados o campos de activación cuando corresponda.
+- En las tablas de negocio, las claves foráneas usan `ON DELETE RESTRICT` para evitar borrar usuarios, mascotas, turnos o tratamientos que tengan información relacionada. La baja operativa se realiza mediante estados o campos de activación cuando corresponde. `auth_tokens.user_id` usa `ON DELETE CASCADE` para eliminar las sesiones al borrar un usuario.
 - Excepción de tratamiento: el `DELETE` del ABM elimina primero los pagos, luego los turnos y por último el tratamiento, dentro de una transacción. Las FKs siguen en `RESTRICT` para impedir borrados accidentales fuera de ese flujo.
 - Excepción de turno: el `DELETE` del ABM elimina primero los pagos del turno y luego el turno, dentro de una transacción. No modifica el tratamiento asociado.
 - Los roles de los usuarios relacionados con turnos, tratamientos y pagos deben validarse también en el backend. Una clave foránea garantiza que el usuario exista, pero no garantiza que tenga el rol correcto.
 - La regla de disponibilidad debe considerar la duración del turno: cada turno ocupa el intervalo `[appointment_time, appointment_time + duration_minutes)`. El backend debe bloquear los turnos del veterinario para la fecha dentro de una transacción y rechazar cualquier solapamiento. Los turnos cancelados no bloquean. El índice de agenda es una ayuda de consulta, no reemplaza esta validación.
-- `duration_minutes` se agrega con valor por defecto 30 para no romper turnos históricos. La API debe exponerlo como `durationMinutes` y validarlo tanto en el alta como en la modificación. El fin del turno se calcula en el backend y en los clientes para renderizar la agenda.
+- `duration_minutes` tiene valor por defecto 30 para no romper turnos históricos. La API lo expone como `durationMinutes` y lo valida tanto en el alta como en la modificación. El fin del turno se calcula en el backend y en el frontend para renderizar la agenda.
 - Los importes se almacenan con `DECIMAL`, evitando errores de precisión propios de los tipos de punto flotante.
 - Los tokens web se guardan como hash SHA-256 en `auth_tokens`. No se guarda el JWT crudo.
-- `auth_tokens` se limpia periódicamente: tokens vencidos o revocados con más de un día de antigüedad.
+- Los tokens vencidos o revocados permanecen en la tabla; no hay job de limpieza automático en esta versión.
+- `auth_tokens` se puede limpiar manualmente si se audita la sesión.
 - El historial clínico se consulta combinando los turnos completados y los tratamientos de una mascota; no se almacena información duplicada en una tabla `history`.
 
 ## 3. Scripts
 
 - `script.sql`: setup completo. Elimina y recrea la base `patasana`, crea el esquema, el administrador inicial y los datos demo. Se puede ejecutar con `npm run db:setup` o desde MySQL Workbench. No hay migraciones.
+- El seed carga 4 usuarios, 8 mascotas, 4 tratamientos, 14 turnos y 9 pagos de demostración.
+- Credenciales demo: `admin@patasana.com` / `Admin1234`; el resto de los usuarios usa `123456`.
+- `npm run db:setup` requiere un usuario MySQL con permisos para crear y recrear la base.
+- La operación es destructiva: no debe ejecutarse en producción.

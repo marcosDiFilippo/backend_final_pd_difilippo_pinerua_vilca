@@ -2,14 +2,15 @@
 
 **Proyecto:** PataSana — Sistema de gestión veterinaria  
 **Componente:** Backend / API REST  
-**Stack objetivo:** Node.js + Express + MySQL + JWT + bcrypt  
-**Repositorio:** `backend_final_pd_difilippo_pinerua_vilca`  
-**Versión del documento:** 1.0  
-**Fecha:** 04/12/2026  
-**Estado:** Especificación e implementación parcial. **Autenticación web, usuarios, mascotas, tratamientos, turnos, disponibilidad, pagos y reportes implementados.**  
+**Stack:** Node.js + Express + MySQL + JWT + bcrypt  
+**Repositorio backend:** [marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca](https://github.com/marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca)  
+**Repositorio frontend:** [marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca](https://github.com/marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca)  
+**Versión del documento:** 2.0  
+**Fecha:** 13/12/2026  
+**Estado:** Implementación completa. API, autenticación web, usuarios, mascotas, tratamientos, turnos, disponibilidad, pagos, reportes y frontend integrado.  
 **Integrantes:** Marcos Di Filippo · Daniela Piñerua · Gianluca Vilca
 
-> **Regla de lectura:** este documento distingue explícitamente entre hechos verificados en el repositorio, requisitos de las consignas, decisiones adoptadas y propuestas de diseño. Todo lo marcado como “pendiente” no debe presentarse como implementado en la defensa.
+> **Regla de lectura:** este documento describe el contrato implementado y el estado real del repositorio. Las funcionalidades no implementadas se indican explícitamente como pendientes.
 
 > **Autenticación:** la aplicación es exclusivamente web. Usa **JWT propio con cookie HttpOnly + CSRF** y contraseñas bcrypt. La especificación implementada está en `AUTH.md`.
 
@@ -42,16 +43,16 @@
 ## 1. Resumen ejecutivo
 
 - **PataSana** es un sistema de gestión para una clínica veterinaria con cuatro roles: `client`, `veterinarian`, `receptionist` y `admin`.
-- La **API REST** es la única capa con acceso directo a MySQL. La web React consume la API.
+- La **API REST** es la única capa con acceso directo a MySQL. La web React consume la API mediante Axios.
 - La **web** usa un JWT propio de Express con cookie HttpOnly y CSRF.
 - Las contraseñas web se guardan hasheadas con bcrypt. Los tokens web se guardan hasheados en `auth_tokens`.
 - El **dominio relacional** se compone de cinco tablas de negocio: `users`, `pets`, `treatments`, `appointments` y `payments`. Se agrega `auth_tokens` para las sesiones web. El historial clínico no tiene tabla propia: se deriva de turnos completados y tratamientos.
-- La agenda usa **bloques de 30 minutos**, de 09:00 a 17:30, con `duration_minutes` (30–510, múltiplo de 30) y validación transaccional de solapamientos por veterinario. Los turnos cancelados no bloquean.
+- La agenda usa **bloques de 30 minutos**, de 09:00 a 17:30, con `duration_minutes` (30–510, múltiplo de 30) y validación transaccional de solapamientos por veterinario. El turno completo debe terminar antes o a las 17:30. Los turnos cancelados no bloquean.
 - La **disponibilidad** se expone mediante un endpoint específico para que un cliente no necesite ver los turnos de otros clientes.
 - La API se organiza en capas: `routes → controllers → services → repositories`, con `domain/` para reglas puras, `validators/` para validación sintáctica y `middlewares/` para autenticación, autorización, CSRF y errores.
-- **Estado real del repositorio:** el backend contiene documentación, autenticación dual y ABM de mascotas, tratamientos y turnos implementados, incluida la disponibilidad. Los endpoints de pagos todavía no están implementados.
+- **Estado real del repositorio:** API y frontend implementados e integrados. La suite del backend tiene 153 tests pasando.
 - **Objetivo académico:** que la especificación permita implementar una API demostrable y defendible, cumpliendo los requisitos de la consigna de Plataformas de Desarrollo.
-- **Límite importante:** `api.md` no reemplaza al frontend web. La matriz de trazabilidad marca como pendientes los requisitos que dependen de la integración del cliente.
+- **Límite importante:** `api.md` no reemplaza al frontend web. La matriz de trazabilidad distingue lo implementado de los entregables documentales y de demo.
 
 ---
 
@@ -66,7 +67,7 @@
 | Autenticación web | `backend/AUTH.md` | JWT, cookies, CSRF, contraseñas y sesiones |
 | Script SQL canónico | `backend/script.sql` | Esquema físico, CHECKs, índices, consulta de solapamiento y seed |
 | Consigna Plataformas de Desarrollo | `consignas/Final.pdf` | API consumible, dos tipos de usuario, access token, separación, entrega |
-| Web del Parcial 2 | `PARCIAL2_DIFILIPPO_PINERUA_VILCA` | Contratos esperados por los `api.js`, roles, pantallas, mocks |
+| Frontend final | `frontend/README.md` y repositorio web | Contratos consumidos por la web, rutas, roles y flujos |
 
 ### 2.2. Estado verificado del repositorio
 
@@ -74,14 +75,15 @@
 |---|---|---|
 | `backend/` como repo Git | ✅ | Remote `marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca`, rama `main` |
 | Commits del backend | ✅ | Auth web, usuarios, mascotas, tratamientos, turnos, pagos y reportes |
-| Código de API | 🟡 Implementado | `src/auth`, `src/users`, `src/pets`, `src/treatments`, `src/appointments`, `src/payments`, `src/reports`; historial de mascotas pendiente |
+| Código de API | ✅ Implementado | `src/routes`, `src/controllers`, `src/services`, `src/repositories`, `src/validators` |
 | `package.json` del backend | ✅ Existe | Dependencias instaladas y `package-lock.json` |
 | `.gitignore` del backend | ✅ Existe | Protege `.env` y `node_modules` |
 | `frontend/` como repo Git | ✅ | Remote `marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca` |
-| Código del frontend | 🟡 En migración | Auth y mascotas en integración con la API |
+| Código del frontend | ✅ Integrado | Auth, mascotas, turnos, tratamientos, historial, pagos y usuarios consumen la API |
 | Esquema SQL canónico | ✅ | `backend/script.sql`, con `duration_minutes` en `appointments` |
 | Usuarios demo en MySQL | ✅ Admin inicial y seed | `admin@patasana.com` y usuarios demo al final de `script.sql` |
-| Web contra API real | 🟡 Parcial | Auth y mascotas en integración; el resto sigue en mocks |
+| Web contra API real | ✅ | Axios con cookies, CSRF y endpoints reales; sin mocks ni `localStorage` |
+| Tests del backend | ✅ 153 pasando | `npm test` con `node:test` |
 
 ### 2.3. Cómo se distingue cada tipo de afirmación
 
@@ -91,18 +93,20 @@
 - **Propuesta:** mejora recomendada que no estaba cerrada en las fuentes; requiere aprobación o implementación.
 - **Pendiente:** no existe código o configuración que lo respalde.
 
-### 2.4. Vacíos detectados que este documento resuelve
+### 2.4. Estado actual del sistema
 
 1. La web usa JWT propio con cookie HttpOnly y CSRF.
-2. La web llama rutas sin `/api`; la documentación usa `/api`.
-3. `duration_minutes` existe en MySQL, pero no en los clientes.
-4. La UI ofrece las 17:30 como inicio, aunque el turno debe terminar a las 17:30.
+2. La web y la documentación usan la base `/api`.
+3. `duration_minutes` existe en MySQL, la API lo expone como `durationMinutes` y la agenda lo usa para renderizar y redimensionar turnos.
+4. La agenda abre a las 09:00 y cierra a las 17:30; el turno completo debe terminar antes o a esa hora.
 5. El cliente consulta disponibilidad con `GET /veterinarians/:id/availability` y no descarga turnos de otros clientes.
-6. Los pagos parciales están implementados.
+6. Los pagos parciales y el CRUD de pagos están implementados.
 7. La autorización por rol y propiedad está implementada en auth, usuarios, mascotas, tratamientos, turnos y pagos.
 8. El admin crea usuarios web con contraseña; MySQL guarda el hash bcrypt.
-9. Existen dos esquemas SQL incompatibles; se adopta `backend/script.sql`.
+9. `backend/script.sql` es el único esquema canónico.
 10. El admin inicial y el seed demo se cargan desde `script.sql`.
+11. El frontend consume la API real en todas sus features.
+12. La suite del backend tiene 153 tests pasando.
 
 ---
 
@@ -119,7 +123,6 @@
 - Registro de pagos totales y parciales.
 - Historial clínico derivado por mascota.
 - Reportes y balance para administración.
-- Configuración pública no sensible (importe base, horarios, moneda).
 - Health check.
 
 ### 3.2. Fuera de alcance
@@ -395,27 +398,27 @@ stateDiagram-v2
 
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
-| `RN-U01` | `email` es único. | User | No puede existir dos usuarios con el mismo email. | `409 DUPLICATE_EMAIL` |
+| `RN-U01` | `email` es único. | User | No puede existir dos usuarios con el mismo email. | `409 EMAIL_IN_USE` |
 | `RN-U02` | La contraseña se guarda con bcrypt. | User | No se guardan contraseñas en texto plano. | — |
 | `RN-U03` | El registro público crea siempre `client`. | User | Cualquier rol enviado en el body se ignora o se rechaza. | `422 FORBIDDEN_FIELD` |
 | `RN-U04` | Solo `admin` crea usuarios o asigna roles privilegiados. | User | `POST /users` y `PATCH /users/:id` con `role` exigen admin. | `403 FORBIDDEN` |
 | `RN-U05` | Un usuario inactivo no accede a recursos protegidos. | User | `active=false` produce rechazo aunque el token sea válido. | `403 ACCOUNT_DISABLED` |
 | `RN-U06` | No se elimina físicamente un usuario con historia. | User | Se usa `active=false`. | `409 USER_HAS_HISTORY` |
-| `RN-U07` | (P) No se puede desactivar ni degradar al último admin activo. | User | Si es el único `admin` activo, la operación se rechaza. | `409 LAST_ADMIN` |
+| `RN-U07` | La UI bloquea desactivar al último admin activo; el backend no valida esa regla actualmente. | User | Deuda técnica conocida. | — |
 | `RN-U08` | (P) Un admin no puede cambiarse su propio rol. | User | Evita perder acceso accidentalmente. | `409 SELF_ROLE_CHANGE` |
-| `RN-U09` | El email no se modifica desde la API. | User | El email queda fijo una vez creado el usuario. | `422 EMAIL_IMMUTABLE` |
+| `RN-U09` | El email no se modifica desde la API. | User | El email queda fijo una vez creado el usuario. | `422 VALIDATION_ERROR` |
 
 ### 5.2. Mascotas
 
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
-| `RN-P01` | Toda mascota tiene un único dueño `client` activo. | Pet, User | Se valida rol y estado del dueño. | `422 INVALID_OWNER` |
+| `RN-P01` | Toda mascota tiene un único dueño `client` activo. | Pet, User | Se valida rol y estado del dueño. | `422 INVALID_PET_OWNER` |
 | `RN-P02` | Un cliente solo accede a sus propias mascotas y datos asociados. | Pet, Appointment, Treatment, Payment | Ownership por `pet.ownerId`. | `404 NOT_FOUND` / `403 FORBIDDEN` |
 | `RN-P03` | El personal accede a mascotas según su rol. | Pet | Vet/receptionist/admin pueden leer; la escritura se limita. | `403 FORBIDDEN` |
 | `RN-P04` | Una mascota con turnos o tratamientos no se borra físicamente. | Pet | `DELETE` es baja lógica. | — |
-| `RN-P05` | `birthDate`, si existe, no puede ser futura. | Pet | Validación de dominio y backend. | `422 INVALID_BIRTH_DATE` |
-| `RN-P06` | `weight`, si existe, debe ser > 0. | Pet | CHECK de MySQL y validación de API. | `422 INVALID_WEIGHT` |
-| `RN-P07` | `species` y `sex` pertenecen a enums definidos. | Pet | `dog/cat/bird/rodent/other`; `male/female/unknown`. | `422 INVALID_ENUM` |
+| `RN-P05` | `birthDate`, si existe, no puede ser futura. | Pet | Validación de dominio y backend. | `422 VALIDATION_ERROR` |
+| `RN-P06` | `weight`, si existe, debe ser > 0. | Pet | CHECK de MySQL y validación de API. | `422 VALIDATION_ERROR` |
+| `RN-P07` | `species` y `sex` pertenecen a enums definidos. | Pet | `dog/cat/bird/rodent/other`; `male/female/unknown`. | `422 VALIDATION_ERROR` |
 | `RN-P08` | (P) No se puede dar de baja una mascota con turnos futuros activos. | Pet, Appointment | Se debe cancelar/reprogramar primero. | `409 PET_HAS_FUTURE_APPOINTMENTS` |
 
 ### 5.3. Turnos y disponibilidad
@@ -452,7 +455,7 @@ stateDiagram-v2
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
 | `RN-T01` | Un tratamiento pertenece a una mascota y a un veterinario responsable. | Treatment | FKs y validación de rol. | `422 VALIDATION_ERROR` |
-| `RN-T02` | `totalSessions` debe ser > 0. | Treatment | CHECK y validación. | `422 INVALID_TOTAL_SESSIONS` |
+| `RN-T02` | `totalSessions` debe ser > 0. | Treatment | CHECK y validación. | `422 VALIDATION_ERROR` |
 | `RN-T03` | Estados: `active`, `completed`, `cancelled`. | Treatment | `PUT` usa `active/completed`; `DELETE` elimina. | `409 INVALID_STATE_TRANSITION` |
 | `RN-T04` | Veterinario, recepción y admin pueden crear, editar y eliminar. El veterinario solo los propios; recepción y admin, todos. | Treatment, User | Autorización por rol y ownership. | `403 FORBIDDEN` / `404` |
 | `RN-T05` | (P) Eliminar un tratamiento elimina todas sus sesiones y todos sus pagos en una transacción. | Treatment, Appointment, Payment | Borrado físico en orden: pagos, turnos, tratamiento. | — |
@@ -466,15 +469,15 @@ stateDiagram-v2
 | ID | Regla | Entidades | Condición / resultado | Error |
 |---|---|---|---|---|
 | `RN-PY01` | Cada pago pertenece a un turno. | Payment, Appointment | FK obligatoria. | `422 VALIDATION_ERROR` |
-| `RN-PY02` | `amount > 0`, con dos decimales. | Payment | CHECK y validación. | `422 INVALID_AMOUNT` |
-| `RN-PY03` | Métodos: `cash`, `transfer`, `card`. | Payment | Enum. | `422 INVALID_METHOD` |
+| `RN-PY02` | `amount > 0`, con dos decimales. | Payment | CHECK y validación. | `422 VALIDATION_ERROR` |
+| `RN-PY03` | Métodos: `cash`, `transfer`, `card`. | Payment | Enum. | `422 VALIDATION_ERROR` |
 | `RN-PY04` | Solo `receptionist` y `admin` registran pagos. | Payment | Autorización por rol. | `403 FORBIDDEN` |
 | `RN-PY05` | `registeredById` sale del token, no del body. | Payment, User | Trazabilidad. | — |
 | `RN-PY06` | La suma de pagos no supera `appointments.amount`. | Payment, Appointment | Validación transaccional. | `409 PAYMENT_EXCEEDS_BALANCE` |
 | `RN-PY07` | (P) No se registran pagos sobre turnos cancelados. | Payment, Appointment | Coherencia financiera. | `409 APPOINTMENT_CANCELLED` |
 | `RN-PY08` | Un turno puede tener varios pagos parciales. | Payment | 1:N. | — |
 | `RN-PY09` | El saldo es `amount - SUM(payments.amount)`. | Appointment, Payment | Cálculo en SQL. | — |
-| `RN-PY10` | No se modifican pagos en esta versión. Se eliminan solo al borrar un turno o un tratamiento. | Payment | Excepciones de los `DELETE` de turno y tratamiento. | `405 METHOD_NOT_ALLOWED` |
+| `RN-PY10` | Recepción y admin pueden editar y eliminar pagos; el cliente solo consulta. | Payment | `PATCH/DELETE /payments/:id`. | `403 FORBIDDEN` |
 
 ### 5.6. Historial clínico
 
@@ -518,8 +521,8 @@ stateDiagram-v2
 | `CU-07` | Atención y cierre de turno | Veterinario | `PATCH /appointments/:id` |
 | `CU-08` | Creación de tratamiento | Veterinario / recepción / admin | `POST /treatments` |
 | `CU-09` | Eliminación de tratamiento | Veterinario / recepción / admin | `DELETE /treatments/:id` |
-| `CU-10` | Registro de pago parcial | Recepcionista / admin | `POST /payments` |
-| `CU-11` | Consulta de historial y pagos | Cliente | `/pets/:id/history`, `/payments` |
+| `CU-10` | Registro y gestión de pagos | Recepcionista / admin | `POST /payments`, `PATCH /payments/:id`, `DELETE /payments/:id` |
+| `CU-11` | Consulta de historial y pagos | Cliente | `/appointments`, `/treatments`, `/payments` |
 | `CU-12` | Reportes y balance | Admin | `/reports/summary` |
 | `CU-13` | Desactivación de usuario/mascota | Admin / dueño | `PATCH /users/:id`, `DELETE /pets/:id` |
 | `CU-14` | Consulta de agenda | Vet / recepción / admin | `GET /appointments` |
@@ -649,10 +652,10 @@ sequenceDiagram
 **Postcondiciones:** tratamiento `active`.  
 **Endpoints:** `POST /treatments`. Las sesiones se crean luego con `POST /appointments`; no se expone `GET /treatments/:id/sessions` en esta fase.
 
-### 6.7. `CU-10` — Pago parcial
+### 6.7. `CU-10` — Registro y gestión de pagos
 
 **Actor:** recepción o admin.  
-**Objetivo:** registrar un pago total o parcial de un turno.  
+**Objetivo:** registrar, corregir o eliminar un pago total o parcial de un turno.  
 **Precondiciones:** turno existente, no cancelado, con saldo.  
 **Flujo principal:**
 1. La recepción consulta el turno y su saldo (`GET /appointments/:id`).
@@ -661,10 +664,11 @@ sequenceDiagram
 4. En una transacción, bloquea el turno, suma pagos existentes y verifica que no supere el importe.
 5. Inserta el pago con `registeredById` del token.
 6. Devuelve `201` con el pago.
+**Edición y eliminación:** `PATCH /payments/:id` permite corregir importe, método o fecha; `DELETE /payments/:id` elimina el pago. Ambos exigen recepción/admin y recalculan el saldo.
 **Alternativos:** si el importe supera el saldo, `409 PAYMENT_EXCEEDS_BALANCE`.  
 **Excepciones:** turno cancelado (`409`); turno ajeno (`403`); importe inválido (`422`).  
 **Postcondiciones:** saldo actualizado; el cliente puede consultar el pago.  
-**Endpoints:** `GET /appointments/:id`, `POST /payments`.
+**Endpoints:** `GET /appointments/:id`, `POST /payments`, `PATCH /payments/:id`, `DELETE /payments/:id`.
 
 ```mermaid
 sequenceDiagram
@@ -694,9 +698,9 @@ sequenceDiagram
 | `CU-04` | Cliente / admin | Gestionar mascotas | Usuario activo; ownership | Lista, crea, edita o da de baja lógica | Mascota ajena, turnos futuros | Mascota actualizada/inactiva | `/pets` |
 | `CU-06` | Recepción | Crear/confirmar turno | Turno no solapado | Elige cliente/mascota/vet/fecha; crea `confirmed` | Solapamiento, fecha inválida | Turno visible en agenda | `POST /appointments` |
 | `CU-09` | Vet / recepción / admin | Eliminar tratamiento | Tratamiento existente y en alcance | `DELETE /treatments/:id`; borra pagos, sesiones y tratamiento en transacción | Error de DB | Tratamiento y datos asociados eliminados | `DELETE /treatments/:id` |
-| `CU-11` | Cliente | Consultar historial y pagos | Ownership | Consulta `history` y `payments` de sus mascotas | Mascota ajena | Vista de solo lectura | `/pets/:id/history`, `/payments` |
+| `CU-11` | Cliente | Consultar historial y pagos | Ownership | Consulta turnos, tratamientos y pagos de sus mascotas | Mascota ajena | Vista de solo lectura | `/appointments`, `/treatments`, `/payments` |
 | `CU-12` | Admin | Consultar métricas y balance | Admin autenticado | Consulta resumen por rango | Rango inválido | Dashboard actualizado | `/reports/summary` |
-| `CU-13` | Admin / dueño | Desactivar usuario/mascota | Recurso existente | `PATCH active=false` o `DELETE` lógico | Último admin, turnos futuros | Recurso inactivo, historia conservada | `PATCH /users/:id`, `DELETE /pets/:id` |
+| `CU-13` | Admin / dueño | Desactivar usuario/mascota | Recurso existente | `PATCH active=false` o `DELETE` lógico | Turnos futuros | Recurso inactivo, historia conservada | `PATCH /users/:id`, `DELETE /pets/:id` |
 | `CU-14` | Vet / recepción / admin | Consultar agenda | Usuario activo | Filtra por fecha, estado y veterinario | Sin resultados | Lista de turnos | `GET /appointments` | 
 
 ---
@@ -714,7 +718,7 @@ sequenceDiagram
 | Identificadores | IDs numéricos en la URL (`/pets/:id`) |
 | Representación | JSON con `camelCase`; fechas ISO; montos con dos decimales |
 | Cache | Los JSON no se cachean |
-| Jerarquía | Subrecursos justificados: `/pets/:id/history`, `/veterinarians/:id/availability` |
+| Jerarquía | Subrecursos justificados: `/veterinarians/:id/availability` |
 | Acciones | Se evitan endpoints de acción: cancelar es `PATCH status` |
 | Versionado | Se usa `/api` sin versión por alcance académico. Si se requiere, se adopta `/api/v1` con política de deprecación. |
 
@@ -740,10 +744,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    A[Request HTTP] --> B[requestId + logging]
+    A[Request HTTP] --> B[requestId]
     B --> C[CORS / Helmet / body limit]
     C --> E[authenticateWeb]
-    E --> F[authorize por rol]
+    E --> F[requireRole]
     F --> G[validate params/query/body]
     G --> H[controller]
     H --> I[service]
@@ -755,105 +759,82 @@ flowchart LR
     N --> O[error handler si falla]
 ```
 
-### 7.4. Estructura de carpetas propuesta
+### 7.4. Estructura de carpetas
 
 ```text
 backend/
-├── api.md
-├── README.md
-├── AUTH.md
-├── database.md
-├── script.sql
-├── .env.example
-├── .gitignore
-├── package.json
-├── src/
-│   ├── app.js
-│   ├── server.js
-│   ├── config/
-│   │   ├── env.js
-│   │   ├── db.js
-│   │   └── constants.js
-│   ├── routes/
-│   │   ├── index.js
-│   │   ├── auth.routes.js
-│   │   ├── users.routes.js
-│   │   ├── veterinarians.routes.js
-│   │   ├── pets.routes.js
-│   │   ├── appointments.routes.js
-│   │   ├── treatments.routes.js
-│   │   ├── payments.routes.js
-│   │   ├── reports.routes.js
-│   │   ├── config.routes.js
-│   │   └── health.routes.js
-│   ├── controllers/
-│   │   ├── auth.controller.js
-│   │   ├── users.controller.js
-│   │   ├── veterinarians.controller.js
-│   │   ├── pets.controller.js
-│   │   ├── appointments.controller.js
-│   │   ├── treatments.controller.js
-│   │   ├── payments.controller.js
-│   │   ├── reports.controller.js
-│   │   ├── config.controller.js
-│   │   └── health.controller.js
-│   ├── services/
-│   │   ├── auth.service.js
-│   │   ├── users.service.js
-│   │   ├── veterinarians.service.js
-│   │   ├── pets.service.js
-│   │   ├── appointments.service.js
-│   │   ├── availability.service.js
-│   │   ├── treatments.service.js
-│   │   ├── payments.service.js
-│   │   ├── reports.service.js
-│   │   └── config.service.js
-│   ├── repositories/
-│   │   ├── users.repository.js
-│   │   ├── pets.repository.js
-│   │   ├── appointments.repository.js
-│   │   ├── treatments.repository.js
-│   │   ├── payments.repository.js
-│   │   └── reports.repository.js
-│   ├── domain/
-│   │   ├── errors.js
-│   │   ├── rules/
-│   │   │   ├── appointment.rules.js
-│   │   │   ├── treatment.rules.js
-│   │   │   ├── payment.rules.js
-│   │   │   └── pet.rules.js
-│   │   └── dto/
-│   │       ├── user.dto.js
-│   │       ├── pet.dto.js
-│   │       ├── appointment.dto.js
-│   │       ├── treatment.dto.js
-│   │       └── payment.dto.js
-│   ├── validators/
-│   │   ├── auth.validators.js
-│   │   ├── users.validators.js
-│   │   ├── pets.validators.js
-│   │   ├── appointments.validators.js
-│   │   ├── treatments.validators.js
-│   │   ├── payments.validators.js
-│   │   └── common.validators.js
-│   ├── middlewares/
-│   │   ├── authenticate.js
-│   │   ├── authorize.js
-│   │   ├── validate.js
-│   │   ├── error-handler.js
-│   │   ├── not-found.js
-│   │   ├── request-id.js
-│   └── utils/
-│       ├── dates.js
-│       ├── money.js
-│       ├── pagination.js
-│       └── response.js
-├── scripts/
-│   └── db-setup.js
-└── tests/
-    ├── unit/
-    ├── integration/
-    └── helpers/
+??? api.md
+??? README.md
+??? AUTH.md
+??? database.md
+??? script.sql
+??? .env.example
+??? package.json
+??? scripts/
+?   ??? db-setup.js
+??? src/
+?   ??? app.js
+?   ??? server.js
+?   ??? config/
+?   ?   ??? db.js
+?   ?   ??? env.js
+?   ??? routes/
+?   ?   ??? index.js
+?   ?   ??? auth.routes.js
+?   ?   ??? users.routes.js
+?   ?   ??? veterinarians.routes.js
+?   ?   ??? pets.routes.js
+?   ?   ??? appointments.routes.js
+?   ?   ??? treatments.routes.js
+?   ?   ??? payments.routes.js
+?   ?   ??? reports.routes.js
+?   ?   ??? health.routes.js
+?   ??? controllers/
+?   ?   ??? auth.controller.js
+?   ?   ??? users.controller.js
+?   ?   ??? veterinarians.controller.js
+?   ?   ??? pets.controller.js
+?   ?   ??? appointments.controller.js
+?   ?   ??? treatments.controller.js
+?   ?   ??? payments.controller.js
+?   ?   ??? reports.controller.js
+?   ??? services/
+?   ?   ??? auth.service.js
+?   ?   ??? users.service.js
+?   ?   ??? veterinarians.service.js
+?   ?   ??? pets.service.js
+?   ?   ??? appointments.service.js
+?   ?   ??? availability.service.js
+?   ?   ??? treatments.service.js
+?   ?   ??? payments.service.js
+?   ?   ??? reports.service.js
+?   ??? repositories/
+?   ?   ??? users.repository.js
+?   ?   ??? auth-tokens.repository.js
+?   ?   ??? pets.repository.js
+?   ?   ??? appointments.repository.js
+?   ?   ??? treatments.repository.js
+?   ?   ??? payments.repository.js
+?   ?   ??? reports.repository.js
+?   ??? domain/rules/
+?   ?   ??? appointment.rules.js
+?   ?   ??? availability.rules.js
+?   ?   ??? treatment.rules.js
+?   ??? validators/
+?   ??? middlewares/
+?   ?   ??? auth.js
+?   ?   ??? csrf.js
+?   ?   ??? validate.js
+?   ?   ??? error-handler.js
+?   ?   ??? not-found.js
+?   ?   ??? request-id.js
+?   ??? utils/
+?       ??? clinic-time.js
+?       ??? errors.js
+?       ??? tokens.js
+??? tests/
+    ??? integration/
+    ??? unit/
 ```
 
 **No se usa ORM** (Sequelize, Prisma, TypeORM): el proyecto es académico y necesita demostrar SQL, transacciones, CHECKs e índices. `mysql2/promise` con consultas parametrizadas es suficiente y transparente.
@@ -866,25 +847,24 @@ backend/
 
 | Módulo | Servicio | Repositorio | Responsabilidad |
 |---|---|---|---|
-| Auth | `auth.service` | `users.repository` | Registro de perfil, identidad, perfil propio |
-| Users | `users.service` | `users.repository` | CRUD administrativo, roles, activación, reset |
-| Veterinarians | `veterinarians.service` | `users.repository` | Proyección mínima y disponibilidad |
-| Pets | `pets.service` | `pets.repository` | Ownership, CRUD, baja lógica e historial |
-| Appointments | `appointments.service` | `appointments.repository` | Agenda, estados, solapamiento, sesiones |
+| Auth | `auth.service` | `users.repository`, `auth-tokens.repository` | Registro, login, logout, perfil y contraseña |
+| Users | `users.service` | `users.repository` | Administración de usuarios, roles y activación |
+| Veterinarians | `veterinarians.service` | `users.repository` | Proyección mínima de veterinarios y disponibilidad |
+| Pets | `pets.service` | `pets.repository` | Ownership, CRUD y baja lógica |
+| Appointments | `appointments.service` | `appointments.repository` | Agenda, estados, solapamiento y sesiones |
 | Availability | `availability.service` | `appointments.repository` | Cálculo de slots libres |
 | Treatments | `treatments.service` | `treatments.repository` | Plan, progreso y eliminación transaccional |
-| Payments | `payments.service` | `payments.repository` | Pagos parciales y saldo |
+| Payments | `payments.service` | `payments.repository` | Alta, edición, eliminación y saldo |
 | Reports | `reports.service` | `reports.repository` | Métricas y balance |
-| Config | `config.service` | — | Constantes públicas |
-| Health | `health.service` | - | DB |
+| Health | — | `config/db` | Verificación directa de MySQL |
 
 ### 7.6. Reglas de diseño para evitar duplicación
 
 1. La lógica de solapamiento vive en `domain/rules/appointment.rules.js` y se usa tanto en `POST` como en `PATCH` y en disponibilidad.
 2. La lógica de transición de estados vive en `domain/rules/appointment.rules.js` y `treatment.rules.js`.
 3. El cálculo de saldo se hace en SQL (`reports.repository`/`payments.repository`) y se reutiliza en el detalle del turno.
-4. La autorización por rol se declara en rutas con `authorize(...roles)`; el ownership se valida en el servicio porque requiere consultar el recurso.
-5. Los DTO se construyen en una sola función por entidad (`toUserDto`, `toPetDto`, etc.) para que todos los endpoints devuelvan la misma forma.
+4. La autorización por rol se declara en rutas con `requireRole(...roles)`; el ownership se valida en el servicio porque requiere consultar el recurso.
+5. Los DTO se construyen en una sola función por entidad (`toPublicUser`, `toPublicPet`, etc.) para que todos los endpoints devuelvan la misma forma.
 6. Los errores de dominio se lanzan como `AppError` con `code` estable; los controladores no inventan mensajes.
 
 ---
@@ -970,18 +950,18 @@ Eliminación lógica: `204 No Content`, sin body.
 | Código | Uso | Ejemplo |
 |---|---|---|
 | `200 OK` | GET/PATCH/PUT exitoso con body | Perfil actualizado |
-| `201 Created` | POST o PUT que crea recurso | Turno creado |
+| `201 Created` | POST que crea un recurso | Turno creado |
 | `204 No Content` | DELETE lógico o acción sin body | Mascota desactivada |
-| `400 Bad Request` | JSON malformado, path param no numérico, query con tipo inválido | `id=abc` |
-| `401 Unauthorized` | Token ausente, inválido o expirado | Sin `Authorization` |
+| `400 Bad Request` | JSON malformado | Body con sintaxis inválida |
+| `401 Unauthorized` | Sesión ausente, inválida o expirada | Sin cookie `access_token` |
 | `403 Forbidden` | Rol insuficiente, cuenta desactivada, operación no permitida | Cliente intenta listar usuarios |
 | `404 Not Found` | Recurso inexistente o fuera del alcance del usuario | Mascota de otro cliente |
 | `409 Conflict` | Solapamiento, duplicado, transición inválida, pago excedido, concurrencia | Slot ocupado |
-| `422 Unprocessable Content` | Body bien formado pero inválido semánticamente | Duración no múltiplo de 30; fecha pasada |
+| `422 Unprocessable Content` | Body, query o path bien formados pero inválidos | Duración no múltiplo de 30; fecha pasada |
 | `500 Internal Server Error` | Error inesperado | Fallo no controlado |
 | `503 Service Unavailable` | MySQL no disponible | Health check falla |
 
-**Criterio 400 vs 422:** 400 es un problema de forma (JSON roto, tipo incorrecto, path param inválido); 422 es un problema de regla/valor (duración 25, fecha pasada, email con formato inválido).  
+**Criterio 400 vs 422:** 400 se reserva para JSON malformado; 422 se usa para errores de Zod o de dominio (path param inválido, tipo incorrecto, duración 25, fecha pasada).
 **Criterio 403 vs 404:** 403 cuando el recurso existe y el rol no permite la operación; 404 cuando el recurso está fuera del alcance del usuario para no revelar su existencia (por ejemplo, mascota de otro cliente).
 
 ### 8.5. Paginación, filtrado, ordenamiento y búsqueda
@@ -998,7 +978,7 @@ Parámetros comunes:
 | `from` | date | — | `YYYY-MM-DD` |
 | `to` | date | — | `YYYY-MM-DD`, ≥ `from` |
 
-Respuesta: `meta.page`, `meta.limit`, `meta.total`, `meta.totalPages`. El `total` se obtiene con `COUNT(*)` sobre la misma condición.
+Respuesta: `meta.page`, `meta.limit`, `meta.total`, `meta.totalPages`. El `total` se obtiene con `COUNT(*)` sobre la misma condición. Excepciones: `GET /users` devuelve `data.users` sin `meta`, y `GET /veterinarians` devuelve un array sin paginación.
 
 **Ordenamiento seguro:** solo se aceptan campos de una whitelist por endpoint. Nunca se interpola `sort`/`order` directamente en SQL.
 
@@ -1011,8 +991,9 @@ Respuesta: `meta.page`, `meta.limit`, `meta.total`, `meta.totalPages`. El `total
 | `appointmentDate` | `YYYY-MM-DD` | Fecha local de la clínica |
 | `appointmentTime` | `HH:mm` | Hora local de la clínica |
 | `durationMinutes` | entero | Minutos |
-| `createdAt`, `updatedAt` | ISO 8601 con `Z` | UTC |
-| `paymentDate` | ISO 8601 con `Z` | UTC |
+| `createdAt`, `updatedAt` | `YYYY-MM-DD HH:mm:ss` | UTC, string devuelto por MySQL |
+| `paymentDate` entrada | ISO 8601 con offset (`Z` o `±hh:mm`) | Se convierte a UTC |
+| `paymentDate` salida | `YYYY-MM-DD HH:mm:ss` | UTC |
 | `startDate`, `birthDate` | `YYYY-MM-DD` | Fecha local |
 
 La clínica opera en `America/Argentina/Buenos_Aires`. Los turnos se almacenan como `DATE`/`TIME` sin zona porque representan una hora de pared (por ejemplo, “09:00 en la clínica”). Los timestamps se almacenan en UTC y se convierten al mostrar.
@@ -1043,7 +1024,7 @@ Orígenes permitidos en demo:
 - `http://localhost:4173` (preview de Vite)
 
 Métodos: `GET, POST, PATCH, PUT, DELETE, OPTIONS`.  
-Headers permitidos: `Authorization, Content-Type, X-CSRF-Token, X-Request-Id`.  
+Headers permitidos: `Content-Type, X-CSRF-Token, X-Request-Id`.  
 Headers expuestos: `ETag`, `X-Request-Id`.  
 `credentials: true` porque la web usa cookie HttpOnly.  
 En producción, `CORS_ORIGIN` es una lista separada por comas.
@@ -1143,22 +1124,19 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 
 | Endpoint | client | veterinarian | receptionist | admin |
 |---|---|---|---|---|
-| `GET /config` | P | P | P | P |
 | `GET /health` | P | P | P | P |
 | `GET /auth/me` | ✅ | ✅ | ✅ | ✅ |
 | `PATCH /auth/me` | ✅ | ✅ | ✅ | ✅ |
 | `GET /users` | ❌ | 🟡 solo clientes | 🟡 solo clientes | ✅ |
 | `POST /users` | ❌ | ❌ | ❌ | ✅ |
-| `GET /users/:id` | ❌ | 🟡 solo clientes | 🟡 solo clientes | ✅ |
 | `PATCH /users/:id` | ❌ | ❌ | ❌ | ✅ |
 | `GET /veterinarians` | ✅ | ✅ | ✅ | ✅ |
 | `GET /veterinarians/:id/availability` | ✅ | ✅ | ✅ | ✅ |
 | `GET /pets` | 🟡 propios | 👁 todos | 👁 todos | 👁 todos |
 | `POST /pets` | 🟡 propios | ❌ | ❌ | ✅ |
 | `GET /pets/:id` | 🟡 propio | 👁 | 👁 | 👁 |
-| `PATCH /pets/:id` | 🟡 propio | ❌ | ❌ | ✅ |
+| `PUT /pets/:id` | 🟡 propio | ❌ | ❌ | ✅ |
 | `DELETE /pets/:id` | 🟡 propio | ❌ | ❌ | ✅ |
-| `GET /pets/:id/history` | 🟡 propio | 👁 | ❌ | 👁 |
 | `GET /appointments` | 🟡 propios | 🟡 asignados | 👁 todos | 👁 todos |
 | `POST /appointments` | 🟡 propio, pending | 🟡 solo sesiones propias | ✅ | ✅ |
 | `GET /appointments/:id` | 🟡 propio | 🟡 asignado | 👁 | 👁 |
@@ -1173,9 +1151,11 @@ Leyenda: ✅ permitido; 🟡 permitido con alcance/ownership; 👁 solo lectura;
 | `GET /payments` | 🟡 propios | ❌ | 👁 todos | 👁 todos |
 | `POST /payments` | ❌ | ❌ | ✅ | ✅ |
 | `GET /payments/:id` | 🟡 propio | ❌ | 👁 | 👁 |
+| `PATCH /payments/:id` | ❌ | ❌ | ✅ | ✅ |
+| `DELETE /payments/:id` | ❌ | ❌ | ✅ | ✅ |
 | `GET /reports/summary` | ❌ | ❌ | ❌ | ✅ |
 
-**Matices de la matriz:** en turnos, `admin`, `receptionist` y el `veterinarian` asignado pueden marcar un turno `confirmed` como `completed` registrando `notes`; el veterinario solo opera sus propios turnos, mientras que recepción y admin operan cualquiera. Recepción y admin también reprograman y cambian importes; el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio. En tratamientos, `receptionist` y `admin` tienen ABM completo y el veterinario solo opera los propios.
+**Matices de la matriz:** en turnos, `admin`, `receptionist` y el `veterinarian` asignado pueden marcar un turno `confirmed` como `completed` registrando `notes`; el veterinario solo opera sus propios turnos, mientras que recepción y admin operan cualquiera. Recepción y admin también reprograman y cambian importes; el cliente solo puede cancelar sus propios turnos `pending/confirmed` antes del inicio. En tratamientos, `receptionist` y `admin` tienen ABM completo y el veterinario solo opera los propios. En mascotas, la actualización es `PUT` y la baja es lógica mediante `DELETE`. En pagos, recepción y admin pueden registrar, editar y eliminar; el cliente solo consulta los de sus turnos.
 
 ### 9.7. Reglas de ownership
 
@@ -1217,8 +1197,8 @@ Cuando el recurso existe pero pertenece a otro usuario, se devuelve `404 NOT_FOU
 - Solo admin.
 - `PATCH /api/users/:id` con `role` o `active`.
 - Si `active=false`, se actualiza MySQL y se revocan las sesiones del usuario.
-- No se puede degradar/desactivar al último admin activo.
 - No se puede cambiar el rol propio.
+- La UI de administración bloquea desactivar al último admin activo o a uno mismo, pero el backend **no replica actualmente la validación del último admin**. Es una deuda técnica conocida.
 
 #### Contraseñas
 
@@ -1249,8 +1229,8 @@ const [rows] = await pool.execute(
 - `helmet()` con defaults; se desactiva `x-powered-by`.
 - `cors` con allowlist.
 - `express.json({ limit: '100kb', strict: true })`.
-- `trust proxy` solo si se despliega detrás de un proxy conocido; en local, `false`.
-- Timeout de servidor y de queries para evitar requests colgadas.
+- `requestId` en todas las respuestas mediante `X-Request-Id`.
+- No hay timeout de servidor ni de queries configurado en esta versión.
 
 ### 9.11. Manejo seguro de errores y logs
 
@@ -1259,11 +1239,10 @@ const [rows] = await pool.execute(
   - mapea `SyntaxError` de JSON a `400 INVALID_JSON`;
   - mapea `ER_DUP_ENTRY` a `409 DUPLICATE`;
   - mapea `ER_NO_REFERENCED_ROW_2` a `422 INVALID_REFERENCE`;
-  - mapea `ER_ROW_IS_REFERENCED_2` a `409 RESOURCE_IN_USE`;
-  - en `NODE_ENV=production`, no devuelve stack;
-  - registra `requestId`, ruta, método, status y usuario (sin token ni body sensible).
-- `pino-http` con redacción de `authorization`, `password`, `token` y `cookie`.
-- No se loguean emails completos en producción; se usa `userId`.
+  - en `NODE_ENV=production`, no devuelve stack ni mensaje interno para errores 500;
+  - registra errores 500 con `requestId`, ruta, método y el error.
+- El logging se limita a `X-Request-Id` y `console.error` para errores 500.
+- No se loguean tokens, cookies ni contraseñas.
 
 ### 9.12. Modelo de amenazas
 
@@ -1282,6 +1261,30 @@ const [rows] = await pool.execute(
 | Contraseñas en logs | La API nunca las recibe; redacción adicional |
 | CSRF | Cookie `csrf_token` + header `X-CSRF-Token` en escrituras |
 
+### 9.13. Sesión expirada en el frontend
+
+El cliente Axios del frontend detecta los errores de sesión:
+
+- `401 UNAUTHORIZED`
+- `401 INVALID_TOKEN`
+- `401 TOKEN_REVOKED_OR_EXPIRED`
+- `403 ACCOUNT_DISABLED` en una request protegida
+
+Ante uno de ellos:
+
+1. Ejecuta `window.location.replace('/')`.
+2. No deja que la promesa llegue al `catch` de la pantalla, para evitar mensajes técnicos en la UI.
+3. El usuario vuelve al inicio sin sesión.
+
+Se excluyen de esta redirección:
+
+- `POST /auth/login`.
+- `POST /auth/register`.
+- `POST /auth/logout`.
+- `GET /auth/me` durante la comprobación inicial.
+
+Los errores de credenciales incorrectas y de contraseña actual incorrecta se muestran en sus formularios.
+
 ---
 
 ## 10. Especificación de endpoints
@@ -1291,9 +1294,9 @@ const [rows] = await pool.execute(
 - Base: `/api`.
 - Todos los endpoints protegidos requieren la cookie `access_token`.
 - Las respuestas JSON usan el envelope de §8.2/§8.3.
-- Los IDs de ruta son enteros positivos; si no, `400 INVALID_PATH_PARAM`.
+- Los IDs de ruta son enteros positivos; si no, `422 VALIDATION_ERROR`.
 - Los cuerpos JSON inválidos producen `400 INVALID_JSON`.
-- Los campos desconocidos se rechazan con `422 UNKNOWN_FIELD` cuando el validador usa `.strict()`.
+- Los campos desconocidos se rechazan con `422 VALIDATION_ERROR` y `details` cuando el validador usa `.strict()`.
 - Las fechas y horas siguen §8.6.
 - Los errores de negocio usan los códigos del catálogo de §11.4.
 - Los endpoints de listado aceptan paginación, filtros y ordenamiento según §8.5.
@@ -1342,7 +1345,7 @@ const [rows] = await pool.execute(
 4. Insertar `users` con `role='client'`, `active=true`.
 5. Devolver `201` con el perfil, sin contraseña.
 
-**Errores:** `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`, `500`.
+**Errores:** `409 EMAIL_IN_USE`, `422 VALIDATION_ERROR`, `500`.
 
 ##### Login
 
@@ -1382,8 +1385,8 @@ const [rows] = await pool.execute(
       "phone": "3511234567",
       "role": "client",
       "active": true,
-      "createdAt": "2026-11-29T12:00:00.000Z",
-      "updatedAt": "2026-11-29T12:00:00.000Z"
+      "createdAt": "2026-11-29 12:00:00",
+      "updatedAt": "2026-11-29 12:00:00"
     },
     "csrfToken": "..."
   }
@@ -1432,8 +1435,8 @@ const [rows] = await pool.execute(
     "phone": "3511234567",
     "role": "client",
     "active": true,
-    "createdAt": "2026-11-29T12:00:00.000Z",
-    "updatedAt": "2026-11-29T12:00:00.000Z"
+    "createdAt": "2026-11-29 12:00:00",
+    "updatedAt": "2026-11-29 12:00:00"
   }
 }
 ```
@@ -1442,7 +1445,7 @@ const [rows] = await pool.execute(
 
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` por `id` con `JOIN`/mapeo.  
-**Consideraciones:** si no hay sesión, el frontend redirige al login.
+**Consideraciones:** si no hay sesión válida, el frontend redirige silenciosamente a `/` y no muestra el mensaje técnico de autenticación.
 
 ---
 
@@ -1499,10 +1502,10 @@ Debe enviarse al menos un campo.
 
 **Método HTTP:** `GET`  
 **Endpoint:** `/api/users`  
-**Descripción:** lista usuarios con filtros. `admin` ve todos; `receptionist` solo clientes.
+**Descripción:** lista usuarios con filtros. `admin` ve todos; `receptionist` y `veterinarian` solo clientes con campos acotados.
 
 **Autenticación:** requerida.  
-**Autorización:** `admin`; `receptionist` con `role=client` forzado.
+**Autorización:** `admin`; `receptionist` y `veterinarian` con `role=client` forzado.
 
 **Parámetros de ruta:** ninguno.
 
@@ -1510,53 +1513,52 @@ Debe enviarse al menos un campo.
 
 | Parámetro | Tipo | Default | Reglas |
 |---|---|---|---|
-| `role` | enum | — | `client`, `veterinarian`, `receptionist`, `admin`; receptionist solo puede pedir `client` |
+| `role` | enum | — | `client`, `veterinarian`, `receptionist`, `admin`; roles no admin solo pueden pedir `client` |
 | `active` | boolean | — | `true`/`false` |
-| `search` | string | — | ≤ 100; busca en nombre, apellido, email |
-| `page` | entero | 1 | ≥ 1 |
-| `limit` | entero | 20 | 1–100 |
-| `sort` | enum | `createdAt` | `createdAt`, `firstName`, `lastName`, `email`, `role` |
-| `order` | enum | `desc` | `asc`, `desc` |
+| `search` | string | — | Busca en nombre, apellido y email |
+| `limit` | entero | 100 | 1–100; el repositorio lo acota |
+| `offset` | entero | 0 | ≥ 0 |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
-**Validaciones:** roles válidos; `receptionist` no puede consultar roles privilegiados; `active` booleano; paginación válida.
+**Validaciones:** los roles no admin solo pueden consultar clientes; `active` se interpreta como booleano; `limit` y `offset` se acotan en el repositorio. La ruta no tiene un esquema Zod específico y un `role` inválido simplemente no devuelve resultados.
 
 **Flujo:**
 1. Autorizar rol.
-2. Si es receptionist, forzar `role=client`.
+2. Si no es admin, forzar `role=client`.
 3. Construir `WHERE` parametrizado con filtros.
-4. Ejecutar `COUNT(*)` y `SELECT` paginado.
-5. Mapear a DTO sin `passwordHash`.
+4. Ejecutar `SELECT` con `LIMIT` y `OFFSET`.
+5. Mapear a DTO sin `passwordHash`; recepción recibe datos de contacto y veterinario un DTO mínimo.
 
 **Respuesta exitosa:** `200 OK`
 
 ```json
 {
   "success": true,
-  "data": [
-    {
-      "id": 15,
-      "firstName": "Juan",
-      "lastName": "Pérez",
-      "email": "juan@example.com",
-      "phone": "3511234567",
-      "role": "client",
-      "active": true,
-      "createdAt": "2026-11-29T12:00:00.000Z"
-    }
-  ],
-  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+  "data": {
+    "users": [
+      {
+        "id": 15,
+        "firstName": "Juan",
+        "lastName": "Pérez",
+        "email": "juan@example.com",
+        "phone": "3511234567",
+        "role": "client",
+        "active": true,
+        "createdAt": "2026-11-29 12:00:00"
+      }
+    ]
+  }
 }
 ```
 
-**Errores:** `401`, `403 FORBIDDEN`, `422 VALIDATION_ERROR`, `500`.
+**Errores:** `401`, `403 FORBIDDEN`, `500`.
 
 **Efectos:** ninguno.  
-**Persistencia:** `SELECT` con filtros y paginación; índice propuesto `(role, active)`.  
-**Consideraciones:** no se expone `passwordHash`; el receptionist recibe solo clientes y campos de contacto.
+**Persistencia:** `SELECT` con filtros y `LIMIT/OFFSET`; no se devuelve `meta` de paginación.  
+**Consideraciones:** no se expone `passwordHash`; el receptionist recibe solo clientes y campos de contacto. El frontend consume `data.users`.
 
 ---
 
@@ -1617,13 +1619,13 @@ Debe enviarse al menos un campo.
     "phone": "3511234567",
     "role": "veterinarian",
     "active": true,
-    "createdAt": "2026-11-29T12:10:00.000Z",
-    "updatedAt": "2026-11-29T12:10:00.000Z"
+    "createdAt": "2026-11-29 12:10:00",
+    "updatedAt": "2026-11-29 12:10:00"
   }
 }
 ```
 
-**Errores:** `401`, `403 FORBIDDEN`, `409 DUPLICATE_EMAIL`, `422 VALIDATION_ERROR`, `500`.
+**Errores:** `401`, `403 FORBIDDEN`, `409 EMAIL_IN_USE`, `422 VALIDATION_ERROR`, `500`.
 
 **Efectos:** crea `User` en MySQL.  
 **Persistencia:** `INSERT users`; la contraseña se guarda como hash bcrypt.  
@@ -1631,41 +1633,7 @@ Debe enviarse al menos un campo.
 
 ---
 
-#### 10.2.3. Obtener usuario por ID
-
-**Método HTTP:** `GET`  
-**Endpoint:** `/api/users/:id`  
-**Descripción:** devuelve el detalle de un usuario. `receptionist` solo puede consultar clientes.
-
-**Autenticación:** requerida.  
-**Autorización:** `admin`; `receptionist` si el usuario es `client`.
-
-**Parámetros de ruta:**
-
-| Parámetro | Tipo | Reglas |
-|---|---|---|
-| `id` | entero | > 0 |
-
-**Query parameters:** ninguno.  
-**Headers:** `Cookie: access_token`, `Accept`.
-
-**Request Body:** no aplica.
-
-**Validaciones:** ID válido; usuario existente; si es receptionist, rol `client`.
-
-**Flujo:** buscar por ID → verificar alcance → mapear DTO.
-
-**Respuesta exitosa:** `200 OK` con el usuario.
-
-**Errores:** `401`, `403 FORBIDDEN`, `404 NOT_FOUND`, `422 VALIDATION_ERROR`, `500`.
-
-**Efectos:** ninguno.  
-**Persistencia:** `SELECT` por PK.  
-**Consideraciones:** el perfil propio se consulta en `/auth/me`, no acá.
-
----
-
-#### 10.2.4. Actualizar usuario
+#### 10.2.3. Actualizar usuario
 
 **Método HTTP:** `PATCH`  
 **Endpoint:** `/api/users/:id`  
@@ -1698,26 +1666,26 @@ Debe enviarse al menos un campo.
 | `phone` | string/null | No | ≤ 30 |
 | `role` | enum | No | Roles válidos |
 | `active` | boolean | No | Activa/desactiva |
-| `email` | — | Prohibido | `422 EMAIL_IMMUTABLE` |
+| `email` | — | Prohibido | `422 VALIDATION_ERROR` |
 
 Debe enviarse al menos un campo.
 
 **Validaciones:**
 - No cambiar el rol propio (`409 SELF_ROLE_CHANGE`).
-- No desactivar/degradar al último admin activo (`409 LAST_ADMIN`).
+- La UI bloquea desactivar al último admin activo, pero el backend no lo valida actualmente.
 - Si `active` cambia, revocar las sesiones del usuario.
 - Si el rol cambia, no se modifican datos históricos.
 
 **Flujo:**
 1. Verificar que el usuario exista.
-2. Aplicar reglas de último admin/rol propio.
+2. Aplicar la regla de rol propio.
 3. `UPDATE users` en MySQL.
 4. Si cambió `active=false`, revocar tokens.
 5. Devolver DTO actualizado.
 
 **Respuesta exitosa:** `200 OK` con el usuario.
 
-**Errores:** `401`, `403`, `404`, `409 LAST_ADMIN`/`SELF_ROLE_CHANGE`, `422`, `500`.
+**Errores:** `401`, `403`, `404`, `409 SELF_ROLE_CHANGE`, `422`, `500`.
 
 **Efectos:** modifica `User` y puede revocar sesiones.  
 **Persistencia:** `UPDATE users`; `updated_at` automático.  
@@ -1798,7 +1766,7 @@ Debe enviarse al menos un campo.
 | `durationMinutes` | entero | No | 30 | 30–510, múltiplo de 30 |
 | `excludeAppointmentId` | entero | No | — | Excluye un turno del cálculo; solo staff y debe pertenecer al veterinario/fecha |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -1869,7 +1837,7 @@ Debe enviarse al menos un campo.
 | `sort` | enum | `createdAt` | `name`, `createdAt`, `species` |
 | `order` | enum | `desc` | `asc`/`desc` |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -1899,8 +1867,8 @@ Debe enviarse al menos un campo.
       "birthDate": "2021-05-10",
       "weight": 12.5,
       "active": true,
-      "createdAt": "2026-11-20T10:00:00.000Z",
-      "updatedAt": "2026-11-20T10:00:00.000Z"
+      "createdAt": "2026-11-20 10:00:00",
+      "updatedAt": "2026-11-20 10:00:00"
     }
   ],
   "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
@@ -1925,7 +1893,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -1962,7 +1930,7 @@ Debe enviarse al menos un campo.
 
 **Respuesta exitosa:** `201 Created` con el DTO de la mascota.
 
-**Errores:** `401`, `403`, `404 OWNER_NOT_FOUND`, `422 INVALID_OWNER`/`VALIDATION_ERROR`, `500`.
+**Errores:** `401`, `403`, `422 INVALID_PET_OWNER`/`VALIDATION_ERROR`, `500`.
 
 **Efectos:** crea `Pet`.  
 **Persistencia:** `INSERT pets`; FK `owner_id`.  
@@ -1981,7 +1949,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2010,7 +1978,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -2069,7 +2037,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2088,85 +2056,6 @@ Debe enviarse al menos un campo.
 **Efectos:** `Pet.active=false`; el historial se conserva.
 **Persistencia:** `UPDATE` lógico.  
 **Consideraciones:** la baja no cancela turnos pasados ni tratamientos; solo impide nuevas operaciones.
-
----
-
-#### 10.4.6. Consultar historial clínico de una mascota
-
-**Método HTTP:** `GET`  
-**Endpoint:** `/api/pets/:id/history`  
-**Descripción:** devuelve el historial derivado de turnos completados y tratamientos de la mascota.
-
-**Autenticación:** requerida.  
-**Autorización:** dueño; `veterinarian`; `admin`. Recepción no accede.
-
-**Parámetros de ruta:** `id` entero > 0.
-
-**Query parameters:**
-
-| Parámetro | Tipo | Default | Reglas |
-|---|---|---|---|
-| `from` | date | — | `YYYY-MM-DD` |
-| `to` | date | — | `>= from` |
-| `includeCancelled` | boolean | `false` | Incluir turnos cancelados |
-
-**Headers:** `Authorization`, `Accept`.
-
-**Request Body:** no aplica.
-
-**Validaciones:** existencia; ownership; rango de fechas.
-
-**Flujo:**
-1. Verificar mascota y alcance.
-2. Consultar turnos `completed` (y cancelados si se pide) con veterinario y tratamiento.
-3. Consultar tratamientos de la mascota.
-4. Calcular resumen: turnos completados, tratamientos, tratamientos activos.
-5. Devolver DTO de historial.
-
-**Respuesta exitosa:** `200 OK`
-
-```json
-{
-  "success": true,
-  "data": {
-    "pet": { "id": 3, "name": "Luna", "species": "dog" },
-    "summary": {
-      "completedAppointments": 4,
-      "treatments": 2,
-      "activeTreatments": 1
-    },
-    "appointments": [
-      {
-        "id": 31,
-        "appointmentDate": "2026-11-10",
-        "appointmentTime": "10:00",
-        "durationMinutes": 30,
-        "reason": "Control",
-        "status": "completed",
-        "notes": "Evolución favorable.",
-        "veterinarian": { "id": 2, "firstName": "Marcos", "lastName": "Di Filippo" },
-        "treatmentId": 5
-      }
-    ],
-    "treatments": [
-      {
-        "id": 5,
-        "name": "Tratamiento dermatológico",
-        "status": "active",
-        "totalSessions": 4,
-        "completedSessions": 2,
-        "startDate": "2026-11-01"
-      }
-    ]
-  }
-}
-```
-
-**Errores:** `400`, `401`, `403`, `404`, `422`, `500`.
-
-**Efectos:** ninguno.  
-**Persistencia:** `SELECT` de turnos/tratamientos; no hay tabla `history`.  
-**Consideraciones:** el historial no duplica información; se compone en el servicio.
 
 ---
 
@@ -2202,7 +2091,7 @@ Debe enviarse al menos un campo.
 | `sort` | enum | `appointmentDate` | `appointmentDate`, `appointmentTime`, `createdAt`, `status` |
 | `order` | enum | `desc` | `asc`/`desc` |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2238,8 +2127,8 @@ Debe enviarse al menos un campo.
       "status": "pending",
       "amount": 10000,
       "notes": null,
-      "createdAt": "2026-11-29T12:30:00.000Z",
-      "updatedAt": "2026-11-29T12:30:00.000Z"
+      "createdAt": "2026-11-29 12:30:00",
+      "updatedAt": "2026-11-29 12:30:00"
     }
   ],
   "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
@@ -2265,7 +2154,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -2366,7 +2255,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2395,11 +2284,11 @@ Debe enviarse al menos un campo.
     "amount": 10000,
     "notes": null,
     "payments": [
-      { "id": 8, "amount": 5000, "method": "cash", "paymentDate": "2026-12-02T12:05:00.000Z" }
+      { "id": 8, "amount": 5000, "method": "cash", "paymentDate": "2026-12-02 12:05:00" }
     ],
     "billing": { "amount": 10000, "paid": 5000, "balance": 5000 },
-    "createdAt": "2026-11-29T12:30:00.000Z",
-    "updatedAt": "2026-12-02T12:05:00.000Z"
+    "createdAt": "2026-11-29 12:30:00",
+    "updatedAt": "2026-12-02 12:05:00"
   }
 }
 ```
@@ -2423,7 +2312,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -2519,7 +2408,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -2598,7 +2487,7 @@ Debe enviarse al menos un campo.
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2675,7 +2564,7 @@ COMMIT;
 | `sort` | enum | `startDate` | `startDate`, `createdAt`, `status` |
 | `order` | enum | `desc` | `asc`/`desc` |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2704,8 +2593,8 @@ COMMIT;
       "remainingSessions": 1,
       "startDate": "2026-11-01",
       "status": "active",
-      "createdAt": "2026-11-01T09:00:00.000Z",
-      "updatedAt": "2026-11-20T10:00:00.000Z"
+      "createdAt": "2026-11-01 09:00:00",
+      "updatedAt": "2026-11-20 10:00:00"
     }
   ],
   "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
@@ -2731,7 +2620,7 @@ COMMIT;
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -2781,7 +2670,7 @@ COMMIT;
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2809,8 +2698,8 @@ COMMIT;
     "remainingSessions": 1,
     "startDate": "2026-11-01",
     "status": "active",
-    "createdAt": "2026-11-01T09:00:00.000Z",
-    "updatedAt": "2026-11-20T10:00:00.000Z"
+    "createdAt": "2026-11-01 09:00:00",
+    "updatedAt": "2026-11-20 10:00:00"
   }
 }
 ```
@@ -2834,7 +2723,7 @@ COMMIT;
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -2902,7 +2791,7 @@ COMMIT;
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -2982,7 +2871,7 @@ COMMIT;
 | `sort` | enum | `paymentDate` | `paymentDate`, `amount` |
 | `order` | enum | `desc` | `asc`/`desc` |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -3001,10 +2890,10 @@ COMMIT;
       "appointmentId": 101,
       "amount": 5000,
       "method": "cash",
-      "paymentDate": "2026-12-02T12:05:00.000Z",
+      "paymentDate": "2026-12-02 12:05:00",
       "registeredById": 3,
       "registeredBy": { "id": 3, "firstName": "Gianluca", "lastName": "Vilca" },
-      "createdAt": "2026-12-02T12:05:00.000Z"
+      "createdAt": "2026-12-02 12:05:00"
     }
   ],
   "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
@@ -3030,7 +2919,7 @@ COMMIT;
 
 **Parámetros de ruta:** ninguno.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Content-Type`, `Accept`.
+**Headers:** `Cookie: access_token`, `Content-Type`, `Accept`.
 
 **Request Body:**
 
@@ -3039,7 +2928,7 @@ COMMIT;
   "appointmentId": 101,
   "amount": 5000,
   "method": "cash",
-  "paymentDate": "2026-12-02T12:05:00.000Z"
+  "paymentDate": "2026-12-02 12:05:00"
 }
 ```
 
@@ -3076,9 +2965,9 @@ COMMIT;
     "appointmentId": 101,
     "amount": 5000,
     "method": "cash",
-    "paymentDate": "2026-12-02T12:05:00.000Z",
+    "paymentDate": "2026-12-02 12:05:00",
     "registeredById": 3,
-    "createdAt": "2026-12-02T12:05:00.000Z"
+    "createdAt": "2026-12-02 12:05:00"
   }
 }
 ```
@@ -3093,12 +2982,12 @@ COMMIT;
 | `404` | `APPOINTMENT_NOT_FOUND` | Turno inexistente |
 | `409` | `APPOINTMENT_CANCELLED` | Turno cancelado |
 | `409` | `PAYMENT_EXCEEDS_BALANCE` | Supera el saldo |
-| `422` | `INVALID_AMOUNT` / `INVALID_METHOD` / `FORBIDDEN_FIELD` | Datos inválidos |
+| `422` | `VALIDATION_ERROR` / `FORBIDDEN_FIELD` | Datos inválidos |
 | `500` | `INTERNAL_ERROR` | Error inesperado |
 
 **Efectos:** crea `Payment`; actualiza el saldo calculado.  
 **Persistencia:** `INSERT payments`; bloqueo del turno y suma en la misma transacción.  
-**Consideraciones:** no se permiten pagos negativos, devoluciones ni modificación de pagos en esta versión. La suma se hace en SQL para evitar floats.
+**Consideraciones:** no se permiten pagos negativos ni devoluciones. Recepción y admin pueden editar o eliminar pagos; el cliente solo consulta. La suma se hace en SQL para evitar floats.
 
 ---
 
@@ -3113,7 +3002,7 @@ COMMIT;
 
 **Parámetros de ruta:** `id` entero > 0.  
 **Query parameters:** ninguno.  
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -3128,6 +3017,71 @@ COMMIT;
 **Efectos:** ninguno.  
 **Persistencia:** `SELECT` por PK con `JOIN`.  
 **Consideraciones:** el cliente no ve pagos de otros clientes.
+
+---
+
+#### 10.7.4. Actualizar pago
+
+**Método HTTP:** `PATCH`  
+**Endpoint:** `/api/payments/:id`  
+**Descripción:** corrige el importe, el método o la fecha de un pago existente.
+
+**Autenticación:** requerida.  
+**Autorización:** `receptionist` o `admin`.  
+**CSRF:** requerido.
+
+**Parámetros de ruta:** `id` entero > 0.  
+**Headers:** `Cookie: access_token`, `Content-Type: application/json`, `X-CSRF-Token`.
+
+**Request Body:**
+
+```json
+{
+  "amount": 7500,
+  "method": "transfer",
+  "paymentDate": "2026-12-13T10:30:00-03:00"
+}
+```
+
+Todos los campos son opcionales, pero debe enviarse al menos uno. `method` acepta `cash`, `transfer` o `card`. `paymentDate` usa ISO 8601 con offset y no puede ser futura.
+
+**Validaciones:** existencia del pago; turno no cancelado; importe mayor que cero y con hasta dos decimales; el nuevo importe no puede hacer que la suma de pagos supere el importe del turno.
+
+**Flujo:** bloquear pago y turno → validar saldo → actualizar → commit.
+
+**Respuesta exitosa:** `200 OK` con el pago actualizado.
+
+**Errores:** `400`, `401`, `403`, `404 PAYMENT_NOT_FOUND`, `409 APPOINTMENT_CANCELLED`, `409 PAYMENT_EXCEEDS_BALANCE`, `422`, `500`.
+
+**Efectos:** actualiza el pago y el saldo del turno.  
+**Persistencia:** `UPDATE payments` dentro de una transacción.  
+**Consideraciones:** el cliente no puede modificar pagos.
+
+---
+
+#### 10.7.5. Eliminar pago
+
+**Método HTTP:** `DELETE`  
+**Endpoint:** `/api/payments/:id`  
+**Descripción:** elimina un pago registrado.
+
+**Autenticación:** requerida.  
+**Autorización:** `receptionist` o `admin`.  
+**CSRF:** requerido.
+
+**Parámetros de ruta:** `id` entero > 0.  
+**Headers:** `Cookie: access_token`, `X-CSRF-Token`.  
+**Request Body:** no aplica.
+
+**Validaciones:** existencia del pago.
+
+**Respuesta exitosa:** `204 No Content`.
+
+**Errores:** `400`, `401`, `403`, `404 PAYMENT_NOT_FOUND`, `500`.
+
+**Efectos:** elimina el pago y recalcula el saldo del turno.  
+**Persistencia:** `DELETE FROM payments WHERE id = ?` dentro de una transacción.  
+**Consideraciones:** el cliente no puede eliminar pagos.
 
 ---
 
@@ -3151,7 +3105,7 @@ COMMIT;
 | `from` | date | Primer día del mes actual | `YYYY-MM-DD` |
 | `to` | date | Hoy | `>= from` |
 
-**Headers:** `Authorization`, `Accept`.
+**Headers:** `Cookie: access_token`, `Accept`.
 
 **Request Body:** no aplica.
 
@@ -3205,54 +3159,9 @@ COMMIT;
 
 ---
 
-### 10.9. Configuración pública
+### 10.9. Salud
 
-#### 10.9.1. Obtener configuración
-
-**Método HTTP:** `GET`  
-**Endpoint:** `/api/config`  
-**Descripción:** expone constantes no sensibles para que la web no duplique valores. **(Extensión propuesta** para centralizar el importe base y los horarios.)
-
-**Autenticación:** no requerida.  
-**Autorización:** pública.
-
-**Parámetros de ruta:** ninguno.  
-**Query parameters:** ninguno.  
-**Headers:** `Accept`.
-
-**Request Body:** no aplica.
-
-**Validaciones:** ninguna.
-
-**Flujo:** leer variables de entorno y devolver DTO.
-
-**Respuesta exitosa:** `200 OK`
-
-```json
-{
-  "success": true,
-  "data": {
-    "currency": "ARS",
-    "defaultConsultationAmount": 10000,
-    "slotMinutes": 30,
-    "openingTime": "09:00",
-    "closingTime": "17:30",
-    "timezone": "America/Argentina/Buenos_Aires"
-  }
-}
-```
-
-**Errores:** `500`.
-
-**Efectos:** ninguno.  
-**Persistencia:** ninguna.  
-**Consideraciones:** no expone secretos ni configuración de infraestructura.
-
----
-
-### 10.10. Salud
-
-#### 10.10.1. Health check
+#### 10.9.1. Health check
 
 **Método HTTP:** `GET`  
 **Endpoint:** `/api/health`  
@@ -3281,7 +3190,7 @@ COMMIT;
   "data": {
     "status": "ok",
     "db": "up",
-    "timestamp": "2026-11-29T15:00:00.000Z"
+    "timestamp": "2026-11-29 15:00:00"
   }
 }
 ```
@@ -3349,117 +3258,88 @@ El middleware `validate` transforma los errores de Zod a `422 VALIDATION_ERROR` 
 
 ### 11.4. Catálogo de errores
 
-| HTTP | code | Mensaje base | Cuándo |
-|---|---|---|---|
-| `400` | `INVALID_JSON` | El cuerpo JSON no es válido. | JSON malformado |
-| `400` | `INVALID_PATH_PARAM` | El identificador no es válido. | ID no numérico/≤ 0 |
-| `401` | `UNAUTHORIZED` | Falta la sesión de autenticación. | Sin cookie `access_token` |
-| `401` | `INVALID_TOKEN` | El token no es válido. | Firma/audiencia/emisor |
-| `401` | `TOKEN_EXPIRED` | El token expiró. | `exp` vencido |
-| `403` | `FORBIDDEN` | No tenés permisos para esta operación. | Rol insuficiente |
-| `403` | `ACCOUNT_DISABLED` | Tu cuenta está desactivada. | `users.active=false` |
-| `404` | `USER_NOT_FOUND` | El usuario solicitado no existe. | ID inexistente en administración |
-| `404` | `NOT_FOUND` | El recurso no existe. | Genérico |
-| `404` | `PET_NOT_FOUND` | La mascota no existe. | ID inválido/ajeno |
-| `404` | `VETERINARIAN_NOT_FOUND` | El veterinario no existe. | ID inválido/inactivo |
-| `404` | `APPOINTMENT_NOT_FOUND` | El turno no existe. | ID inválido/ajeno |
-| `404` | `TREATMENT_NOT_FOUND` | El tratamiento no existe. | ID inválido/ajeno |
-| `404` | `PAYMENT_NOT_FOUND` | El pago no existe. | ID inválido/ajeno |
-| `404` | `OWNER_NOT_FOUND` | El dueño no existe. | `ownerId` inválido |
-| `409` | `DUPLICATE_EMAIL` | Ya existe un usuario con ese email. | UNIQUE email |
-| `409` | `SLOT_OVERLAP` | El horario ya está ocupado. | Solapamiento |
-| `409` | `INVALID_STATE_TRANSITION` | El cambio de estado no está permitido. | Transición inválida |
-| `409` | `APPOINTMENT_HAS_PAYMENTS` | No se puede cancelar un turno con pagos. | Pagos existentes |
-| `409` | `APPOINTMENT_CANCELLED` | El turno está cancelado. | Pago/cambio sobre cancelado |
-| `409` | `CANCELLATION_NOT_ALLOWED` | El cliente no puede cancelar un turno ya iniciado. | Cancelación tardía |
-| `409` | `AMOUNT_BELOW_PAID` | El importe no puede ser menor a lo ya pagado. | PATCH/PUT appointment |
-| `409` | `PAYMENT_EXCEEDS_BALANCE` | El pago supera el saldo del turno. | Suma > amount |
-| `409` | `TREATMENT_SESSIONS_EXCEEDED` | Se superó el total de sesiones. | Sesiones > total |
-| `409` | `TREATMENT_NOT_ACTIVE` | El tratamiento no está activo. | Sesión sobre tratamiento cerrado |
-| `409` | `TOTAL_SESSIONS_TOO_LOW` | El total no puede ser menor a las sesiones ya agendadas. | PUT treatment |
-| `409` | `LAST_ADMIN` | No se puede desactivar al último administrador. | Regla de integridad |
-| `409` | `SELF_ROLE_CHANGE` | No podés cambiar tu propio rol. | Admin |
-| `409` | `PET_HAS_FUTURE_APPOINTMENTS` | La mascota tiene turnos futuros. | DELETE pet |
-| `422` | `VALIDATION_ERROR` | Los datos proporcionados no son válidos. | Zod/dominio |
-| `422` | `UNKNOWN_FIELD` | Se envió un campo no permitido. | `.strict()` |
-| `422` | `FORBIDDEN_FIELD` | El campo no está permitido para tu rol. | Client envía amount/status |
-| `422` | `INVALID_DATE` | La fecha no es válida. | Formato/rango |
-| `422` | `PAST_DATE_NOT_ALLOWED` | No se permiten fechas pasadas. | Cliente |
-| `422` | `INVALID_TIME` | La hora debe estar en bloques de 30 minutos. | Grilla |
-| `422` | `INVALID_DURATION` | La duración debe ser múltiplo de 30 entre 30 y 510. | Duración |
-| `422` | `INVALID_EXCLUDE_APPOINTMENT` | El turno excluido no corresponde al veterinario y fecha. | Disponibilidad |
-| `422` | `OUT_OF_SCHEDULE` | El turno no puede terminar después de las 17:30. | Fin |
-| `422` | `INVALID_AMOUNT` | El importe debe ser mayor o igual a 0. | Monto |
-| `422` | `INVALID_METHOD` | El medio de pago no es válido. | Enum |
-| `422` | `INVALID_TOTAL_SESSIONS` | El total de sesiones debe ser mayor que cero. | Treatment |
-| `422` | `INVALID_OWNER` | El dueño debe ser un cliente activo. | Pet |
-| `422` | `INVALID_VETERINARIAN` | El veterinario debe estar activo. | Appointment, Treatment |
-| `422` | `TREATMENT_REQUIRED` | El veterinario debe indicar un tratamiento propio. | POST appointment |
-| `422` | `TREATMENT_MISMATCH` | El tratamiento no corresponde a la mascota/veterinario. | Sesión |
-| `422` | `NOTES_REQUIRED` | Se debe registrar notas para completar el turno. | PATCH appointment |
-| `422` | `INACTIVE_PET` | La mascota está inactiva. | POST/PUT appointment |
-| `422` | `INVALID_BIRTH_DATE` | La fecha de nacimiento no puede ser futura. | Pet |
-| `422` | `INVALID_WEIGHT` | El peso debe ser mayor que cero. | Pet |
-| `422` | `INVALID_ENUM` | El valor no pertenece al conjunto permitido. | Species/sex/status |
-| `422` | `EMAIL_IMMUTABLE` | El email no se modifica desde la API. | PATCH user |
-| `422` | `OWNER_IMMUTABLE` | El dueño de la mascota no se modifica. | PATCH pet |
-| `500` | `INTERNAL_ERROR` | Ocurrió un error inesperado. | No controlado |
-| `503` | `SERVICE_UNAVAILABLE` | El servicio no está disponible. | DB caída |
+| HTTP | code | Cuándo |
+|---|---|---|
+| `400` | `INVALID_JSON` | JSON malformado |
+| `400` | `PASSWORD_NOT_CONFIGURED` | La cuenta no tiene contraseña web configurada |
+| `401` | `UNAUTHORIZED` | Falta la cookie `access_token` |
+| `401` | `INVALID_TOKEN` | Firma, emisor, audiencia o token inválidos |
+| `401` | `TOKEN_REVOKED_OR_EXPIRED` | Token vencido o revocado |
+| `401` | `INVALID_CREDENTIALS` | Login con email o contraseña incorrectos |
+| `401` | `INVALID_CURRENT_PASSWORD` | Cambio de contraseña con la actual incorrecta |
+| `403` | `FORBIDDEN` | Rol insuficiente |
+| `403` | `ACCOUNT_DISABLED` | `users.active=false` |
+| `403` | `CSRF_INVALID` | Falta o no coincide el header CSRF |
+| `404` | `NOT_FOUND_ROUTE` | Ruta inexistente |
+| `404` | `USER_NOT_FOUND` | Usuario inexistente |
+| `404` | `PET_NOT_FOUND` | Mascota inexistente o fuera de alcance |
+| `404` | `VETERINARIAN_NOT_FOUND` | Veterinario inexistente o inactivo |
+| `404` | `APPOINTMENT_NOT_FOUND` | Turno inexistente o fuera de alcance |
+| `404` | `TREATMENT_NOT_FOUND` | Tratamiento inexistente o fuera de alcance |
+| `404` | `PAYMENT_NOT_FOUND` | Pago inexistente o fuera de alcance |
+| `409` | `DUPLICATE` | Violación de una restricción UNIQUE no específica |
+| `409` | `EMAIL_IN_USE` | Email ya registrado |
+| `409` | `SELF_ROLE_CHANGE` | Admin intenta cambiar su propio rol |
+| `409` | `SLOT_OVERLAP` | Horario ocupado para el veterinario |
+| `409` | `INVALID_STATE_TRANSITION` | Transición de estado no permitida |
+| `409` | `APPOINTMENT_HAS_PAYMENTS` | Cancelación con pagos registrados |
+| `409` | `APPOINTMENT_CANCELLED` | Pago sobre un turno cancelado |
+| `409` | `CANCELLATION_NOT_ALLOWED` | Cliente cancela un turno ya iniciado |
+| `409` | `AMOUNT_BELOW_PAID` | Importe menor a lo ya pagado |
+| `409` | `PAYMENT_EXCEEDS_BALANCE` | Pago superior al saldo del turno |
+| `409` | `TREATMENT_SESSIONS_EXCEEDED` | Se superó el total de sesiones |
+| `409` | `TREATMENT_NOT_ACTIVE` | Sesión sobre un tratamiento cerrado |
+| `409` | `TOTAL_SESSIONS_TOO_LOW` | Total menor a sesiones completadas/agendadas |
+| `409` | `PET_HAS_FUTURE_APPOINTMENTS` | Baja de mascota con turnos futuros |
+| `422` | `VALIDATION_ERROR` | Error de Zod o de validación de dominio |
+| `422` | `INVALID_REFERENCE` | Referencia a una fila inexistente |
+| `422` | `FORBIDDEN_FIELD` | Campo no permitido para el rol |
+| `422` | `PAST_DATE_NOT_ALLOWED` | Cliente intenta operar con fecha pasada |
+| `422` | `INVALID_TIME` | Hora fuera de la grilla de 30 minutos |
+| `422` | `INVALID_DURATION` | Duración inválida |
+| `422` | `OUT_OF_SCHEDULE` | El turno termina después de las 17:30 |
+| `422` | `INVALID_EXCLUDE_APPOINTMENT` | Turno excluido inválido para la disponibilidad |
+| `422` | `INVALID_PET_OWNER` | El dueño no es un cliente activo |
+| `422` | `OWNER_ID_FORBIDDEN` | Cliente intenta indicar otro dueño |
+| `422` | `OWNER_ID_REQUIRED` | Admin no indica dueño al crear mascota |
+| `422` | `INVALID_VETERINARIAN` | Veterinario inexistente o inactivo |
+| `422` | `VETERINARIAN_ID_FORBIDDEN` | Rol no permitido para indicar veterinario |
+| `422` | `VETERINARIAN_ID_REQUIRED` | Falta el veterinario en un tratamiento |
+| `422` | `TREATMENT_REQUIRED` | La sesión no indica tratamiento |
+| `422` | `TREATMENT_MISMATCH` | Tratamiento no corresponde a mascota/veterinario |
+| `422` | `NOTES_REQUIRED` | Se intenta completar un turno sin notas |
+| `422` | `INACTIVE_PET` | Se opera con una mascota inactiva |
+| `422` | `PASSWORD_MISMATCH` | La nueva contraseña y su confirmación no coinciden |
+| `422` | `WEAK_PASSWORD` | La nueva contraseña no cumple el mínimo |
+| `500` | `INTERNAL_ERROR` | Error no controlado |
+| `503` | `SERVICE_UNAVAILABLE` | MySQL no disponible |
 
 ### 11.5. Middleware central de errores
 
-```js
-// middlewares/error-handler.js
-export function errorHandler(err, req, res, next) {
-  const requestId = req.id;
-  const isProd = process.env.NODE_ENV === 'production';
+El handler real está en `src/middlewares/error-handler.js`:
 
-  if (err instanceof SyntaxError && 'body' in err) {
-    return res.status(400).json({
-      success: false,
-      error: { code: 'INVALID_JSON', message: 'El cuerpo JSON no es válido.', requestId },
-    });
-  }
-
-  if (err.code === 'ER_DUP_ENTRY') {
-    return res.status(409).json({
-      success: false,
-      error: { code: 'DUPLICATE', message: 'El recurso ya existe.', requestId },
-    });
-  }
-
-  const status = err.status ?? 500;
-  const code = err.code ?? 'INTERNAL_ERROR';
-  const message = status >= 500 && isProd
-    ? 'Ocurrió un error inesperado.'
-    : err.message;
-
-  req.log?.error({ err, requestId, status, code });
-  return res.status(status).json({
-    success: false,
-    error: { code, message, details: err.details, requestId },
-  });
-}
-```
+- `SyntaxError` de JSON → `400 INVALID_JSON`.
+- `ER_DUP_ENTRY` → `409 DUPLICATE`.
+- `ER_NO_REFERENCED_ROW_2` → `422 INVALID_REFERENCE`.
+- `AppError` → status, code, message y details.
+- Error no controlado → `500 INTERNAL_ERROR`.
+- En producción, los errores 500 no exponen el mensaje interno.
+- Incluye `requestId` en todas las respuestas de error.
 
 ### 11.6. Mapeo de errores de MySQL
 
 | Error MySQL | HTTP | code |
 |---|---|---|
-| `ER_DUP_ENTRY` | `409` | `DUPLICATE` / específico |
+| `ER_DUP_ENTRY` | `409` | `DUPLICATE` |
 | `ER_NO_REFERENCED_ROW_2` | `422` | `INVALID_REFERENCE` |
-| `ER_ROW_IS_REFERENCED_2` | `409` | `RESOURCE_IN_USE` |
-| `ER_CHECK_CONSTRAINT_VIOLATED` | `422` | `CHECK_CONSTRAINT` |
-| `ER_LOCK_WAIT_TIMEOUT` | `409` | `CONCURRENCY_CONFLICT` |
-| `ER_LOCK_DEADLOCK` | `409` | `CONCURRENCY_CONFLICT` |
-| `ECONNREFUSED` / `ETIMEDOUT` | `503` | `SERVICE_UNAVAILABLE` |
+| Cualquier otro error de MySQL | `500` | `INTERNAL_ERROR` |
 
-Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `409`.
+No hay reintentos automáticos de deadlocks ni mapeo específico de `ER_ROW_IS_REFERENCED_2`.
 
-### 11.7. 404 de rutas y métodos
+### 11.7. 404 de rutas
 
 - Ruta desconocida: `404 NOT_FOUND_ROUTE`.
-- Método no permitido en una ruta existente: `405 METHOD_NOT_ALLOWED` con header `Allow`.
+- No hay un handler explícito de `405 METHOD_NOT_ALLOWED`; una ruta no registrada responde `404`.
 - No se devuelve HTML de Express.
 
 ---
@@ -3472,7 +3352,7 @@ Los deadlocks se reintentan hasta 2 veces con backoff corto antes de devolver `4
 - **Engine:** InnoDB.
 - **Charset:** `utf8mb4`, collation `utf8mb4_unicode_ci`.
 - **Base:** `patasana`.
-- **Script canónico:** `backend/script.sql`. No usar el `script.sql` del Parcial 2 (esquema incompatible: `roles`, `password_hash`, IDs `INT` y sin `duration_minutes`).
+- **Script canónico:** `backend/script.sql`. Es el único esquema vigente: crea la base, las tablas y el seed.
 - **Reset de base:** `script.sql` elimina y recrea `patasana`, crea las tablas y carga el seed completo. Para aplicar cambios de esquema se vuelve a importar el script desde cero.
 - **Historial:** no tiene tabla; se deriva.
 
@@ -3576,7 +3456,7 @@ CONSTRAINT chk_appointments_schedule CHECK (
 )
 ```
 
-**Lectura correcta de la regla:** el inicio mínimo es 09:00; el fin máximo es 17:30; el inicio debe estar en `HH:00`/`HH:30`; la duración debe ser múltiplo de 30. Por eso, para 30 minutos el último inicio válido es **17:00**, no 17:30. La UI actual que ofrece 17:30 como inicio está equivocada y debe corregirse.
+**Lectura correcta de la regla:** el inicio mínimo es 09:00; el fin máximo es 17:30; el inicio debe estar en `HH:00`/`HH:30`; la duración debe ser múltiplo de 30. Por eso, para 30 minutos el último inicio válido es **17:00**, no 17:30. La API y la disponibilidad rechazan un inicio a las 17:30.
 
 #### `payments`
 
@@ -3689,7 +3569,7 @@ UPDATE appointments
 COMMIT;
 ```
 
-Completar una sesión **no** modifica automáticamente el estado del tratamiento. El cierre del tratamiento será una funcionalidad separada.
+Completar una sesión **no** modifica automáticamente el estado del tratamiento. El cierre del tratamiento es una funcionalidad separada.
 
 #### 12.4.5. Pago
 
@@ -3788,7 +3668,8 @@ El saldo no se almacena. Se calcula en cada consulta para evitar desincronizaci�
 
 - **Script único:** `script.sql` elimina y recrea la base `patasana`, crea las tablas y carga el seed completo.
 - **Sin migraciones:** cualquier cambio de esquema se aplica volviendo a importar `script.sql` desde cero.
-- **Contenido del seed:** administrador, usuarios demo, mascotas, tratamientos, turnos y pagos.
+- **Contenido del seed:** 4 usuarios, 8 mascotas, 4 tratamientos, 14 turnos y 9 pagos.
+- **Credenciales demo:** `admin@patasana.com` / `Admin1234`; el resto de los usuarios usa `123456`.
 - **Uso:** ejecutar con `npm run db:setup` o desde MySQL Workbench. La operación es destructiva y no debe ejecutarse en producción.
 
 ### 12.8. Usuario de base de datos para la API
@@ -3815,8 +3696,8 @@ La API no necesita `CREATE`, `ALTER`, `DROP` ni permisos globales. El setup se e
 | Protocolo | TCP local |
 | Pool | `mysql2/promise`, `connectionLimit: 10`, `waitForConnections: true` |
 | Transacciones | `BEGIN/COMMIT/ROLLBACK` explícitos |
-| Timeouts | `connectTimeout` y timeouts de query |
-| Errores | Mapeo de códigos MySQL a errores de API |
+| Timeouts | No configurados en esta versión |
+| Errores | Mapeo de `ER_DUP_ENTRY` y `ER_NO_REFERENCED_ROW_2`; el resto responde `500` |
 | Seguridad | Usuario con permisos mínimos; consultas parametrizadas |
 
 ### 13.2. Servicios no integrados
@@ -3831,13 +3712,13 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 |---|---|
 | Rendimiento | Consultas indexadas, paginación y evitar N+1 con `JOIN`; no se fijan SLA numéricos en el alcance académico |
 | Escalabilidad | API stateless; se puede escalar horizontalmente; MySQL es el límite principal |
-| Mantenibilidad | Capas explícitas, DTOs centralizados, reglas de dominio puras, lint/format |
+| Mantenibilidad | Capas explícitas, DTOs centralizados, reglas de dominio puras, tests y revisión manual |
 | Modularidad | Un módulo por recurso; servicios y repositorios separados |
 | Seguridad | JWT web, roles en MySQL, ownership, Helmet, CORS, CSRF y SQL parametrizado |
 | Disponibilidad | Health check, graceful shutdown, pool de conexiones, manejo de errores |
 | Consistencia | Transacciones en turnos, tratamientos y pagos; bloqueo de agenda |
-| Observabilidad | Request ID, logs estructurados, errores correlacionados, sin PII/tokens |
-| Logging | `pino-http`; redacción de `authorization`, `password`, `token` |
+| Observabilidad | Request ID y correlación de errores; sin PII/tokens |
+| Logging | `X-Request-Id` y `console.error` para errores 500 |
 | Trazabilidad | `registered_by_id` en pagos; timestamps; request ID |
 | Testing | Unitarios, integración, API, auth, autorización, concurrencia |
 | Configuración | `.env` por ambiente; `.env.example` sin secretos |
@@ -3849,8 +3730,8 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 - Body JSON máximo: 100 KB.
 - Paginación: 20 por defecto, 100 máximo.
 - Pool MySQL: 10 conexiones.
-- Reintentos de deadlock: 2.
-- Timeout de request: configurable; se recomienda 15 s para la demo local.
+- Sin reintentos automáticos de deadlocks.
+- Sin timeout de request configurado.
 
 ---
 
@@ -3858,95 +3739,45 @@ No se integran pasarelas de pago, laboratorios, email transaccional propio ni al
 
 ### 15.1. Herramientas
 
-- **Unitarios/integración:** `node:test` (built-in) + `assert`.
-- **HTTP:** `supertest`.
-- **Cobertura:** `c8` (opcional).
-- **Base de datos de test:** `patasana_test`, creada desde `script.sql`.
+- **Runner:** `node:test` (built-in).
+- **Asserts:** `node:assert/strict`.
+- **Integración HTTP:** `fetch` contra una instancia de Express levantada con `app.listen(0)`.
+- **Cobertura:** no hay herramienta de cobertura configurada.
+- **Base de datos de test:** la suite no ejecuta todos los flujos contra una base dedicada; los tests de integración se concentran en contratos de autenticación y respuestas `401`.
+- **Comando:** `npm test`.
 
-### 15.2. Matriz de pruebas
+### 15.2. Estado actual
 
-| Módulo | Escenario | Resultado esperado |
-|---|---|---|
-| Auth | Sin token | `401 UNAUTHORIZED` |
-| Auth | Token inválido/expirado | `401 INVALID_TOKEN`/`TOKEN_EXPIRED` |
-| Auth | Usuario inactivo | `403 ACCOUNT_DISABLED` |
-| Auth | Registro idempotente | Segundo POST devuelve `200` y no duplica |
-| Auth | Email duplicado con otro UID | `409 DUPLICATE_EMAIL` |
-| Users | Receptionist lista usuarios | Solo clientes |
-| Users | Cliente intenta listar usuarios | `403 FORBIDDEN` |
-| Users | Admin degrada último admin | `409 LAST_ADMIN` |
-| Users | Admin se cambia su rol | `409 SELF_ROLE_CHANGE` |
-| Pets | Cliente crea mascota para otro | `422`/`403` |
-| Pets | Cliente lee mascota ajena | `404 NOT_FOUND` |
-| Pets | DELETE con turno futuro | `409 PET_HAS_FUTURE_APPOINTMENTS` |
-| Pets | DELETE sin turnos | `204`, `active=false` |
-| Pets | Descargar con `If-None-Match` | `304`, sin body |
-| Availability | Fecha con turnos | Slots libres correctos |
-| Availability | Turno de 60 min | No ofrece inicio que termine después de 17:30 |
-| Availability | Fecha pasada como cliente | `422 PAST_DATE_NOT_ALLOWED` |
-| Appointments | Crear turno válido | `201` |
-| Appointments | Solapamiento exacto | `409 SLOT_OVERLAP` |
-| Appointments | Solapamiento parcial (09:00 60 min vs 09:30) | `409 SLOT_OVERLAP` |
-| Appointments | Dos POST concurrentes al mismo slot | Uno `201`, otro `409` |
-| Appointments | Cancelado no bloquea | Se puede reservar el mismo horario |
-| Appointments | Cliente envía amount/status/notes | `422 FORBIDDEN_FIELD` |
-| Appointments | Staff envía notes | `201`/`200` con notas guardadas |
-| Appointments | Cualquier rol autorizado completa sin notas | `422 NOTES_REQUIRED` |
-| Appointments | Veterinario, recepción o admin completa con notas | `200`, estado `completed` |
-| Appointments | Veterinario completa un turno ajeno | `404 APPOINTMENT_NOT_FOUND` |
-| Appointments | Cliente cancela antes del inicio | `200`, estado `cancelled` |
-| Appointments | Cliente cancela después del inicio | `409 CANCELLATION_NOT_ALLOWED` |
-| Appointments | Cancelar con pagos | `409 APPOINTMENT_HAS_PAYMENTS` |
-| Appointments | Bajar importe bajo lo pagado | `409 AMOUNT_BELOW_PAID` |
-| Appointments | `PUT` completo | `200`, datos reemplazados |
-| Appointments | `DELETE` con pagos | `204`, pagos y turno eliminados |
-| Appointments | Completar sesión | El tratamiento no cambia de estado |
-| Treatments | Crear con total 0 | `422 INVALID_TOTAL_SESSIONS` |
-| Treatments | Bajar total por debajo de sesiones | `409 TOTAL_SESSIONS_TOO_LOW` |
-| Treatments | `PUT` completo | `200`; datos y estado actualizados |
-| Treatments | `PUT` con `status=cancelled` | `422`; usar `DELETE` |
-| Treatments | Veterinario edita tratamiento ajeno | `404` |
-| Treatments | Eliminar tratamiento con sesiones y pagos | `204`; se borran pagos, turnos y tratamiento |
-| Treatments | Eliminar tratamiento sin sesiones | `204` |
-| Payments | Pago parcial | `201`, saldo actualizado |
-| Payments | Pago que supera saldo | `409 PAYMENT_EXCEEDS_BALANCE` |
-| Payments | Pago sobre cancelado | `409 APPOINTMENT_CANCELLED` |
-| Payments | Cliente intenta pagar | `403 FORBIDDEN` |
-| Reports | Rango inválido | `422 INVALID_DATE` |
-| Reports | Balance | `billed - paid` coherente |
-| Errors | JSON malformado | `400 INVALID_JSON` |
-| Errors | Ruta inexistente | `404 NOT_FOUND_ROUTE` |
-| Errors | Error inesperado | `500` sin stack en producción |
-| DB | CHECK de duración | Inserción inválida rechazada |
-| DB | FK de mascota | Inserción con owner inexistente rechazada |
-| DB | UNIQUE email | Duplicado rechazado |
+- **153 tests pasando.**
+- **5 archivos de integración:**
+  - `tests/integration/auth.test.js`
+  - `tests/integration/appointments.test.js`
+  - `tests/integration/treatments.test.js`
+  - `tests/integration/payments.test.js`
+  - `tests/integration/reports.test.js`
+- **12 archivos unitarios:**
+  - Reglas de agenda, disponibilidad y tratamientos.
+  - Validadores Zod de auth, usuarios, mascotas, turnos, tratamientos, pagos, reportes y veterinarios.
+  - Utilidades de tokens y middleware de validación.
 
-### 15.3. Prueba de concurrencia
+### 15.3. Alcance
 
-Pseudocódigo:
+Los tests cubren:
 
-```js
-const [a, b] = await Promise.all([
-  request(app).post('/api/appointments').set(auth).send(payload),
-  request(app).post('/api/appointments').set(auth).send(payload),
-]);
-assert.deepEqual([a.status, b.status].sort(), [201, 409]);
-```
+- Endpoints protegidos sin token → `401`.
+- Validaciones de entrada y reglas puras.
+- Generación y comparación de tokens.
+- Transiciones y cálculos de agenda/tratamientos.
 
-Se ejecuta contra una DB de test con el índice y el bloqueo reales. No se simula la transacción.
+No cubren de punta a punta todos los CRUD contra MySQL real ni la concurrencia de turnos con una base dedicada. Esa es una limitación conocida de la suite actual.
 
 ### 15.4. Criterios de aceptación
 
-- Todos los endpoints JSON devuelven el envelope correcto.
-- Los códigos HTTP coinciden con §8.4.
-- Un cliente no puede acceder a recursos de otro.
-- Un receptionist no puede listar usuarios privilegiados.
-- Un vet no puede modificar tratamientos ajenos.
-- Los solapamientos se rechazan bajo concurrencia.
-- Los pagos no superan el importe del turno.
-- El historial no duplica datos.
-- El health check detecta DB caída.
-- Los tests de autenticación usan JWT y cookies, sin servicios externos.
+- `npm test` termina en verde.
+- Los endpoints restringidos rechazan requests sin token.
+- Las reglas de agenda y disponibilidad tienen tests unitarios.
+- Los validadores rechazan datos inválidos antes de llegar a la base.
+- La documentación de endpoints coincide con las rutas implementadas.
 
 ---
 
@@ -3974,7 +3805,7 @@ DB_USER=patasana_app
 DB_PASSWORD=
 DB_NAME=patasana
 
-JWT_ACCESS_TOKEN_SECRET=
+JWT_ACCESS_TOKEN_SECRET=change-this-secret
 JWT_ACCESS_TTL_SECONDS=900
 JWT_ISSUER=patasana-web
 JWT_AUDIENCE=patasana-api
@@ -3982,56 +3813,58 @@ BCRYPT_ROUNDS=12
 
 COOKIE_SECURE=false
 COOKIE_SAME_SITE=lax
-
 CORS_ORIGIN=http://localhost:5173
+
+CLINIC_TIMEZONE=America/Argentina/Buenos_Aires
 DEFAULT_CONSULTATION_AMOUNT=10000
-SLOT_MINUTES=30
-OPENING_TIME=09:00
-CLOSING_TIME=17:30
-TZ=America/Argentina/Buenos_Aires
 ```
 
 **Seguridad:** `.env` nunca se commitea.
 
 ### 16.3. Puesta en marcha de MySQL
 
-1. Iniciar WAMP y verificar que MySQL escuche.
-2. Abrir `script.sql` en MySQL Workbench.
-3. Ejecutar el script completo.
-4. Verificar la base `patasana`, las 6 tablas y `auth_tokens`.
-5. Crear el usuario `patasana_app` con permisos mínimos (§12.8).
-6. El script crea el admin demo `admin@patasana.com` con contraseña `Admin1234`. Cambiarla en producción.
-
-`script.sql` elimina y recrea la base `patasana` antes de crear las tablas y cargar el seed. No hay migraciones.
-
-Comando alternativo (si `mysql` está en PATH):
+1. Iniciar MySQL o WAMP y verificar que escuche en el puerto configurado.
+2. Completar `.env` con un usuario que tenga permisos para crear y recrear la base.
+3. Ejecutar:
 
 ```powershell
-mysql -u root -p < script.sql
+npm run db:setup
 ```
+
+El script `script.sql`:
+
+- Elimina la base `patasana` si existe.
+- La recrea.
+- Crea las seis tablas, FKs, CHECKs e índices.
+- Carga el seed de demostración.
+
+Verificar la base `patasana` y las seis tablas. No hay migraciones.
+
+También se puede ejecutar el script desde MySQL Workbench con un usuario administrador.
+
+> La operación es destructiva. No debe ejecutarse en producción.
 
 ### 16.4. Puesta en marcha del backend
 
 ```powershell
-cd C:\Users\marco\Desktop\FINAL_DIFILIPPO_PINERUA_VILCA\backend
-npm install
+git clone https://github.com/marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca.git
+cd backend_final_pd_difilippo_pinerua_vilca
+npm ci
 Copy-Item .env.example .env
 # completar .env con credenciales locales
 npm run db:setup
 npm run dev
 ```
 
-Scripts esperados en `package.json`:
+Scripts reales de `package.json`:
 
 ```json
 {
   "scripts": {
-    "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
     "db:setup": "node scripts/db-setup.js",
-    "test": "node --test",
-    "test:coverage": "c8 node --test",
-    "lint": "eslint src tests"
+    "test": "node --test"
   }
 }
 ```
@@ -4045,94 +3878,91 @@ curl http://localhost:3000/api/health
 ### 16.5. Web React
 
 ```powershell
-cd C:\Users\marco\Desktop\PARCIAL2_DIFILIPPO_PINERUA_VILCA
-npm install
+git clone https://github.com/marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca.git
+cd frontend_final_pd_difilippo_pinerua_vilca
+npm ci
 Copy-Item .env.example .env
 npm run dev
 ```
 
-Para conectar con la API:
+Variables recomendadas para desarrollo local:
 
 ```dotenv
-VITE_API_READY=true
-VITE_API_BASE_URL=http://localhost:3000/api
+VITE_API_BASE_URL=/api
 VITE_XSRF_COOKIE_NAME=csrf_token
 VITE_XSRF_HEADER_NAME=X-CSRF-Token
 ```
 
-Cambios necesarios en la web:
+`vite.config.js` tiene un proxy de `/api` hacia `http://localhost:3000`, por lo que el frontend puede usar `/api` sin configurar CORS en local.
 
-- Reemplazar el login mock por `POST /auth/login` con cookies.
-- Configurar axios con `withCredentials: true` y XSRF.
-- Unwrap del envelope `{ success, data, meta }`.
-- Agregar `durationMinutes` a la agenda y corregir el slot de 17:30.
-- No enviar `status`, `amount` ni `notes` desde el cliente al crear turnos.
-- Agregar `POST /payments` en la UI de recepción/admin.
-- Consumir disponibilidad en lugar de descargar todos los turnos.
+Si se usa una URL absoluta, el backend debe incluir el origen del frontend en `CORS_ORIGIN`.
+
+La web ya está integrada con la API: no hay mocks ni pasos de migración pendientes. El backend debe estar corriendo para iniciar sesión.
 
 ### 16.6. Usuarios demo
 
-Los mocks actuales tienen 4 usuarios con contraseña `123456`:
+El seed de `script.sql` crea:
 
-| Email | Rol | Nombre |
-|---|---|---|
-| `cliente@patasana.com` | `client` | Daniela Piñerua |
-| `veterinario@patasana.com` | `veterinarian` | Marcos Di Filippo |
-| `recepcion@patasana.com` | `receptionist` | Gianluca Vilca |
-| `admin@patasana.com` | `admin` | Admin PataSana |
+| Email | Contraseña | Rol | Nombre |
+|---|---|---|---|
+| `admin@patasana.com` | `Admin1234` | `admin` | Admin PataSana |
+| `cliente@patasana.com` | `123456` | `client` | Daniela Piñerua |
+| `veterinario@patasana.com` | `123456` | `veterinarian` | Marcos Di Filippo |
+| `recepcion@patasana.com` | `123456` | `receptionist` | Gianluca Vilca |
 
-Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sql` lo automatiza. **No son credenciales reales de producción.**
+**No son credenciales reales de producción.**
 
 ### 16.7. Operación y troubleshooting
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| `401 INVALID_TOKEN` | Cookie vencida o token revocado | Volver a iniciar sesión |
-| `403 ACCOUNT_DISABLED` | `users.active=false` | Reactivar en admin |
-| `403 CSRF_INVALID` | Falta `X-CSRF-Token` | Leer cookie `csrf_token` y enviar header |
+| `401 UNAUTHORIZED` / `INVALID_TOKEN` | Sesión inexistente, vencida o revocada | El frontend redirige a `/` y hay que iniciar sesión de nuevo |
+| `403 ACCOUNT_DISABLED` | `users.active=false` | Reactivar el usuario desde admin |
+| `403 CSRF_INVALID` | Falta `X-CSRF-Token` o no coincide con la cookie | Leer `csrf_token` y enviar el header en escrituras |
 | `409 SLOT_OVERLAP` | Horario ocupado | Refrescar disponibilidad |
-| `503 SERVICE_UNAVAILABLE` | MySQL caído | Ver health check/logs |
-| CORS error | Origen no permitido | Agregar a `CORS_ORIGIN` |
+| `422 NOTES_REQUIRED` | Se intenta completar un turno sin notas | Enviar notas de la atención |
+| `503 SERVICE_UNAVAILABLE` | MySQL no disponible | Ver health check y logs |
+| Error de CORS | Origen no permitido | Agregar el origen a `CORS_ORIGIN` |
 
 ---
 
 ## 17. Matriz de trazabilidad académica
 
-> **Estado:** evalúa el **sistema completo**, no solo este documento. `api.md` especifica; la API tiene autenticación web, usuarios, mascotas, tratamientos, turnos, pagos y reportes implementados. El frontend está en proceso de integración. No se marca "cumplido" solo por estar documentado.
+> **Estado:** evalúa el sistema completo, no solo este documento. La API, el frontend y la base están implementados e integrados. La suite del backend tiene 153 tests pasando. No se marca “cumplido” solo por estar documentado.
 
 ### 17.1. Plataformas de Desarrollo (`Final.pdf`)
 
-| Parcial | Requisito de la consigna | Sección de api.md | Funcionalidad / componente | Estado | Evidencia |
-|---|---|---|---|---|---|
-| PD | Crear una API consumible por la app del TP | §7, §10 | API Express con endpoints para todos los recursos | ✅ Implementada | `src/`; auth, usuarios, mascotas, tratamientos, turnos, pagos y reportes |
-| PD | Mínimo dos tipos de usuarios | §4.2, §9.6 | 4 roles y matriz de permisos | ✅ Implementado | Roles y ownership en auth, usuarios, mascotas, tratamientos, turnos y pagos |
-| PD | Seguridad de endpoints restringidos con access token | §9 | JWT web + roles | ✅ Implementado | Middlewares de auth, CSRF y autorización |
-| PD | Datos del frontend gestionados por la API | §8, §10, §16.5 | Contratos y migración de la web | 🟡 Parcial | Auth y mascotas en integración; el resto sigue en mocks |
-| PD | Separación frontend/backend | §7, §16 | Dos repos: web y API | ✅ Implementado | `frontend/` y `backend/` separados |
-| PD | Frontend de cursada funcionando y mejorado | §16.5 | Web React existente | 🟡 Parcial | Web funciona en mocks; integración en curso |
-| PD | Documento con nombre del proyecto y grupo | §19 | Documento de entrega | ❌ Pendiente | No existe en el repo |
-| PD | Carpetas `frontend/` y `backend/` o URLs | §7.4, §19 | Repos GitHub | 🟡 Parcial | URLs existen; contenido en migración |
-| PD | Demo con todos los integrantes | §16 | Guion de demo y usuarios | ❌ Pendiente | Sin integración completa |
-| PD | El código solo no alcanza: hay que demostrar | §16 | Demo local | ❌ Pendiente | Requiere integración final |
+| Requisito de la consigna | Sección de api.md | Funcionalidad / componente | Estado | Evidencia |
+|---|---|---|---|---|
+| Crear una API consumible por la app del TP | §7, §10 | API Express con endpoints para todos los recursos | ✅ Implementada | `src/routes`, `src/controllers`, `src/services` |
+| Mínimo dos tipos de usuarios | §4.2, §9.6 | 4 roles y matriz de permisos | ✅ Implementado | Roles, ownership y rutas protegidas |
+| Seguridad de endpoints restringidos con access token | §9 | JWT web + roles + CSRF | ✅ Implementado | `middlewares/auth.js`, `middlewares/csrf.js` |
+| Datos del frontend gestionados por la API | §8, §10, §16.5 | Contratos y frontend integrado | ✅ Implementado | Axios en todas las features; sin mocks |
+| Separación frontend/backend | §7, §16 | Dos repositorios y dos carpetas | ✅ Implementado | `frontend/` y `backend/` |
+| Frontend de cursada funcionando y mejorado | §16.5 | Web React con agenda, pagos, turnos y usuarios | ✅ Implementado | Build y lint correctos; pruebas funcionales |
+| Documento con nombre del proyecto y grupo | §19 | Documento de entrega | ❌ Pendiente | `docu/` vacío; los README identifican proyecto e integrantes |
+| Carpetas `frontend/` y `backend/` o URLs | §7.4, §19 | Repositorios GitHub | ✅ Implementado | URLs de ambos repositorios |
+| Demo con todos los integrantes | §16 | Guion de demo y usuarios | ⏳ A coordinar | Requiere ensayo presencial |
+| El código solo no alcanza: hay que demostrar | §16 | Demo local | ⏳ A coordinar | Requiere recorrido funcional en vivo |
 
-### 17.3. Riesgos de pérdida de puntos
+### 17.2. Riesgos de pérdida de puntos
 
 | Riesgo | Impacto | Acción |
 |---|---|---|
-| Web todavía en mocks | Alto: PD exige datos vía API | Completar la integración del frontend |
-| Documento de entrega ausente | Alto: DvPanel/entrega | Redactar documento e informe |
-| Falta de tests de integración | Medio: calidad y defensa | Implementar pruebas críticas |
+| Documento de entrega ausente | Alto | Crear el documento final con nombre, integrantes y URLs |
+| Demo no ensayada | Alto | Preparar recorrido por rol y ensayar con los tres integrantes |
+| Backend no valida el último admin | Medio | La UI lo bloquea; si se quiere garantizar, implementar la regla en el servicio |
+| Suite sin cobertura completa de CRUD/DB | Medio | Ampliar tests de integración con MySQL real si se busca mayor robustez |
 
-### 17.4. Criterios para aspirar a la máxima calificación
-
-**Plataformas de Desarrollo:**
+### 17.3. Criterios para aspirar a la máxima calificación
 
 - La API debe estar funcionando y ser demostrable, no solo documentada.
 - Debe haber al menos dos tipos de usuario con permisos distintos y verificables.
 - Los endpoints restringidos deben rechazar requests sin token, con token inválido y con rol insuficiente.
-- Todos los datos que muestra la web deben provenir de la API; no puede quedar un modo mock para la demo.
+- Todos los datos que muestra la web deben provenir de la API; no debe quedar ningún modo mock.
 - La separación frontend/backend debe ser real y visible en repos o carpetas.
 - La demo debe incluir a los tres integrantes y un recorrido funcional completo.
+- El documento de entrega debe existir fuera del repositorio o dentro de `docu/`.
 
 `api.md` habilita los flujos de datos, pero **no reemplaza** la demo del frontend. La máxima calificación exige que la web consuma la API y que el recorrido funcional sea demostrable.
 
@@ -4147,9 +3977,9 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] Las reglas de negocio no viven en controllers ni routes.
 - [x] Hay manejo central de errores.
 - [x] Hay validación en capas.
-- [x] Hay transacciones para turnos y tratamientos, incluido el borrado de pagos asociados.
+- [x] Hay transacciones para turnos, tratamientos y pagos.
 - [x] Hay versionado justificado (sin versión en esta etapa).
-- [x] Implementación del módulo de pagos.
+- [x] El frontend consume la API mediante Axios.
 
 ### 18.2. Checklist de dominio
 
@@ -4161,10 +3991,11 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] Casos de uso principales y secundarios.
 - [x] Flujos alternativos y excepciones.
 - [x] Historial derivado, sin tabla duplicada.
+- [x] Pagos parciales y saldo.
 
 ### 18.3. Checklist de endpoints
 
-- [x] Todos los casos de uso tienen endpoints.
+- [x] Todos los casos de uso tienen endpoints implementados.
 - [x] Métodos HTTP apropiados.
 - [x] Request/response documentados.
 - [x] Códigos HTTP definidos.
@@ -4173,6 +4004,7 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] Errores específicos por endpoint.
 - [x] Efectos y persistencia por endpoint.
 - [x] No hay endpoints de acción redundantes.
+- [x] CRUD de pagos documentado.
 
 ### 18.4. Checklist de seguridad
 
@@ -4184,7 +4016,8 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] Prevención de inyección SQL.
 - [x] CORS, Helmet y CSRF.
 - [x] Secretos fuera de Git.
-- [x] Errores y logs seguros.
+- [x] Errores y logs sin tokens.
+- [x] Redirección silenciosa ante sesión expirada.
 
 ### 18.5. Checklist de persistencia
 
@@ -4193,9 +4026,10 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] `duration_minutes` y regla de fin ≤ 17:30.
 - [x] Solapamiento transaccional.
 - [x] Pagos parciales y saldo.
-- [x] Columnas `photo_*` en `pets` y CHECK de consistencia.
 - [x] Seed demo integrado en `script.sql`.
 - [x] Script ejecutado y verificado en MySQL.
+- [ ] Limpieza automática de `auth_tokens` (no implementada).
+- [ ] Validación de último admin en backend (solo UI).
 
 ### 18.6. Checklist académico
 
@@ -4204,9 +4038,10 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 - [x] Decisiones justificadas.
 - [x] Vacíos explicitados.
 - [x] Separación documentado/implementado/pendiente.
-- [ ] API demostrable end-to-end (pendiente).
-- [ ] Frontend migrado (pendiente).
+- [x] API demostrable end-to-end.
+- [x] Frontend integrado sin mocks.
 - [ ] Documento de entrega (pendiente).
+- [ ] Demo con los tres integrantes (pendiente de coordinación).
 
 ### 18.7. Definición de “API terminada”
 
@@ -4214,10 +4049,10 @@ Para la demo hay que crear esas cuentas en MySQL. El seed incluido en `script.sq
 2. `GET /api/health` devuelve `200`.
 3. Los endpoints de autenticación, usuarios, mascotas, tratamientos, turnos, disponibilidad, pagos y reportes están implementados con envelope JSON.
 4. El login web funciona con los usuarios demo.
-5. La matriz de permisos se cumple en tests.
-6. La concurrencia de turnos está probada.
-7. Los pagos parciales y el saldo están probados.
-8. `npm test` pasa en verde.
+5. La matriz de permisos se cumple en el código y en los tests disponibles.
+6. La concurrencia de turnos está implementada con transacción y bloqueo.
+7. Los pagos parciales y el saldo están implementados.
+8. `npm test` pasa en verde con 153 tests.
 9. La web consume la API sin mocks.
 10. `api.md` se mantiene sincronizado con el código.
 
@@ -4292,22 +4127,24 @@ curl -b cookies.txt "http://localhost:3000/api/reports/summary?from=2026-11-01&t
 
 ### 19.2. Datos de demostración
 
-Los mocks actuales contienen:
+El seed de `script.sql` contiene:
 
 | Entidad | Cantidad |
 |---|---|
 | Usuarios | 4 |
-| Mascotas | 10 |
-| Turnos | 44 |
-| Tratamientos | 6 |
-| Pagos | 25 |
+| Mascotas | 8 |
+| Tratamientos | 4 |
+| Turnos | 14 |
+| Pagos | 9 |
 
-El seed incluido en `script.sql` debe:
+El seed:
 
-1. Crear los 4 usuarios web en MySQL.
-2. Insertar mascotas, turnos, tratamientos y pagos de forma idempotente.
-3. Respetar las reglas de duración y no solapamiento.
-4. No ejecutarse en producción.
+1. Crea los 4 usuarios web en MySQL.
+2. Inserta mascotas, tratamientos, turnos y pagos.
+3. Respeta las reglas de duración y no solapamiento.
+4. No debe ejecutarse en producción.
+
+Credenciales: `admin@patasana.com` / `Admin1234`; el resto de los usuarios usa `123456`.
 
 ### 19.3. Registro de decisiones
 
@@ -4328,12 +4165,12 @@ El seed incluido en `script.sql` debe:
 
 ### 19.4. Referencias
 
-- `README.md` — alcance funcional y arquitectura general.
-- `database.md` - modelo relacional, `duration_minutes` y `auth_tokens`.
-- `AUTH.md` - implementación de autenticación web JWT.
+- `README.md` — alcance funcional, arquitectura y puesta en marcha.
+- `database.md` — modelo relacional, `duration_minutes` y `auth_tokens`.
+- `AUTH.md` — implementación de autenticación web JWT.
 - `script.sql` — esquema físico canónico.
 - `consignas/Final.pdf` — consigna de Plataformas de Desarrollo.
-- `PARCIAL2_DIFILIPPO_PINERUA_VILCA` — web React y contratos esperados.
+- [Frontend final](https://github.com/marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca) — web React integrada.
 
 ### 19.5. Documentos que deben mantenerse sincronizados
 
@@ -4341,9 +4178,9 @@ El seed incluido en `script.sql` debe:
 - `database.md`: tablas, columnas y restricciones.
 - `AUTH.md`: contrato implementado de autenticación web.
 - `script.sql`: esquema físico canónico.
-- `frontend/README.md`: contrato de consumo desde la web.
+- `frontend/README.md` del repositorio frontend: contrato de consumo desde la web.
 
-Si cambia el esquema, actualizar `database.md` y `script.sql`. Si cambia el contrato, actualizar `api.md` y los clientes.
+Si cambia el esquema, actualizar `database.md` y `script.sql`. Si cambia el contrato, actualizar `api.md` y el frontend.
 
 ### 19.6. Control de cambios
 
@@ -4352,6 +4189,7 @@ Si cambia el esquema, actualizar `database.md` y `script.sql`. Si cambia el cont
 | 1.0 | 29/11/2026 | Especificación inicial completa |
 | 1.1 | 30/11/2026 | Implementación inicial de auth web JWT |
 | 1.2 | 04/12/2026 | Ajuste de la documentación a la arquitectura web-only |
+| 2.0 | 13/12/2026 | Sincronización con API completa, frontend integrado, CRUD de pagos, tests y estado real |
 
 ---
 

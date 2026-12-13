@@ -1,6 +1,7 @@
 # PataSana - Autenticación web con JWT
 
-**Alcance:** backend Express, MySQL y frontend React.
+**Alcance:** backend Express, MySQL y frontend React.  
+**Última actualización:** 13/12/2026
 
 La aplicación es exclusivamente web. La identidad se administra con JWT propio, contraseña bcrypt, cookie HttpOnly y protección CSRF.
 
@@ -128,7 +129,7 @@ El middleware compara la cookie `csrf_token` con el header en cada escritura web
 | `GET` | `/api/auth/me` | Web |
 | `PATCH` | `/api/auth/me` | Web + CSRF |
 | `PATCH` | `/api/auth/me/password` | Web + CSRF |
-| `GET` | `/api/users` | Admin, recepción o veterinario según alcance |
+| `GET` | `/api/users` | Admin: todos. Recepción/veterinario: solo clientes con campos acotados |
 | `POST` | `/api/users` | Admin + CSRF |
 | `PATCH` | `/api/users/:id` | Admin + CSRF |
 | `GET` | `/api/health` | Público |
@@ -199,24 +200,53 @@ El cambio de contraseña propio se hace desde el perfil con la contraseña actua
 4. Actualiza `password_hash`.
 5. Revoca las demás sesiones del usuario.
 
+### 7.6. Sesión expirada en el frontend
+
+El cliente Axios detecta los errores de sesión y evita mostrarlos en la interfaz:
+
+- `401 UNAUTHORIZED`
+- `401 INVALID_TOKEN`
+- `401 TOKEN_REVOKED_OR_EXPIRED`
+- `403 ACCOUNT_DISABLED` en una request protegida
+
+Ante cualquiera de ellos:
+
+1. Ejecuta `window.location.replace('/')`.
+2. No resuelve ni rechaza la promesa de la request, para que ningún `catch` local pinte el mensaje.
+3. El usuario vuelve al inicio y la aplicación se reinicia sin sesión.
+
+Los errores de credenciales incorrectas (`INVALID_CREDENTIALS`), contraseña actual incorrecta (`INVALID_CURRENT_PASSWORD`) y validaciones de registro sí se muestran en sus formularios.
+
+La comprobación inicial `GET /auth/me` queda excluida de esta redirección para no provocar un loop en `/` o `/login`.
+
 ---
 
 ## 8. Administración de usuarios
 
+### 8.1. Alcance de lectura
+
+| Rol | Usuarios que puede listar | Campos |
+|---|---|---|
+| `admin` | Todos | Perfil completo |
+| `receptionist` | Solo clientes | Datos de contacto y estado |
+| `veterinarian` | Solo clientes | Nombre, rol y estado |
+
+El cliente no puede listar usuarios.
+
+### 8.2. Operaciones administrativas
+
 Solo el admin puede:
 
-- Listar usuarios.
 - Crear usuarios.
 - Cambiar nombre, apellido, teléfono, rol o estado.
-- Marcar email como verificado.
 - Activar o desactivar usuarios.
 
 Reglas:
 
 - No se puede cambiar el rol propio.
-- No se puede desactivar al último admin activo.
 - Al desactivar un usuario se revocan sus sesiones.
 - Las contraseñas nunca se devuelven.
+- La UI de administración bloquea desactivar al último admin activo o a uno mismo, pero el backend **no replica actualmente la validación del último admin**. Es una deuda técnica conocida.
 
 ---
 
@@ -261,6 +291,8 @@ npm run dev
 
 `npm run db:setup` ejecuta `script.sql`, que elimina y recrea la base `patasana` antes de cargar el esquema y el seed. No hay migraciones.
 
+El usuario configurado en `DB_USER` para ejecutar el setup necesita permisos para crear y recrear la base. El usuario de runtime de la API puede ser distinto y tener permisos mínimos sobre `patasana.*`.
+
 ### 10.1. Administrador inicial
 
 `script.sql` crea un administrador de demostración y, al final, carga los datos demo:
@@ -287,10 +319,10 @@ Cambiar las contraseñas en un entorno real.
 - Cambio de contraseña exige la actual.
 - El token se guarda hasheado.
 - El rol se lee de MySQL.
-- Admin verifica email.
 - Admin lista, crea y actualiza usuarios.
 - Desactivar un usuario revoca sus tokens.
-- No se puede desactivar al último admin activo.
+- La UI bloquea desactivar al último admin, pero el backend no lo valida.
+- La suite completa del backend tiene 153 tests y se ejecuta con `npm test`.
 
 ---
 

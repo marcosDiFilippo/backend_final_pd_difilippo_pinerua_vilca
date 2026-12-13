@@ -1,513 +1,462 @@
 # PataSana — Sistema de gestión veterinaria
 
-> Aplicación integral para la gestión de una clínica veterinaria, compuesta por una aplicación web y una API REST centralizada.
+> API REST y base de datos para la gestión integral de una clínica veterinaria, consumida por una aplicación web React.
 
-**Trabajo Integrador — Instituto Da Vinci**  
+**Trabajo Integrador Final — Plataformas de Desarrollo**  
 **Integrantes:** Marcos Di Filippo · Daniela Piñerua · Gianluca Vilca
+
+---
+
+## Repositorios
+
+| Componente | Repositorio |
+|---|---|
+| Backend | [marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca](https://github.com/marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca) |
+| Frontend | [marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca](https://github.com/marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca) |
 
 ---
 
 ## 1. Descripción general
 
-**PataSana** es un sistema de gestión para una clínica veterinaria. Su objetivo es centralizar la información y las operaciones habituales de la clínica en una única plataforma, facilitando la administración de clientes, mascotas, turnos, tratamientos, historiales clínicos y pagos.
+**PataSana** centraliza la información y las operaciones de una clínica veterinaria: clientes, mascotas, turnos, tratamientos, historial clínico y pagos.
 
-El sistema contará con una aplicación cliente web:
+El sistema está compuesto por:
 
-- **Aplicación web:** desarrollada con React. Está orientada al uso desde computadoras y ofrece interfaces de gestión adaptadas a cada rol.
+- Una **API REST** desarrollada con Node.js y Express.
+- Una **base de datos MySQL** como fuente de verdad del dominio.
+- Una **aplicación web React** que consume la API y adapta sus pantallas según el rol.
 
-La aplicación consumirá una **API REST** (interfaz HTTP que permite que distintos sistemas intercambien información) centralizada. La API será responsable de aplicar las reglas del negocio, consultar y modificar la base de datos y controlar los permisos.
-
-La autenticación será exclusivamente web. La API emitirá un JWT propio y lo enviará en una cookie HttpOnly. Las contraseñas se guardarán con bcrypt y las sesiones se registrarán en MySQL.
-
-## 2. Objetivos del proyecto
-
-- Desarrollar un sistema que permita gestionar las operaciones principales de una clínica veterinaria.
-- Ofrecer una experiencia de uso web.
-- Centralizar los datos del negocio en una única base de datos relacional.
-- Implementar autenticación web con JWT y contraseñas bcrypt.
-- Diferenciar las funcionalidades disponibles según el rol del usuario.
-- Evitar duplicar reglas de negocio en el frontend: las validaciones y permisos importantes se resolverán en la API.
-- Mantener una arquitectura desacoplada, donde la aplicación web se comunique con el backend mediante endpoints REST.
-
-## 3. Alcance funcional
-
-El sistema contempla cuatro perfiles de usuario:
-
-| Rol | Descripción general |
-|---|---|
-| `client` | Cliente de la veterinaria y dueño de una o más mascotas. |
-| `veterinarian` | Profesional responsable de atender mascotas, consultar historiales e indicar tratamientos. |
-| `receptionist` | Personal encargado de la atención administrativa, agenda, clientes y pagos. |
-| `admin` | Administrador con acceso a la gestión general del sistema. |
-
-Las funcionalidades se habilitarán de acuerdo con el rol. No todos los usuarios podrán consultar o modificar la misma información.
-
-### 3.1. Funcionalidades del cliente
-
-El cliente podrá gestionar la información relacionada con sus mascotas y consultar los servicios recibidos en la veterinaria.
-
-- **Inicio / panel personal**
-  - Visualizar un resumen de sus mascotas.
-  - Consultar próximos turnos.
-  - Acceder rápidamente a tratamientos, historial clínico y pagos.
-
-- **Mascotas**
-  - Listar sus mascotas.
-  - Registrar una nueva mascota.
-  - Consultar el detalle de cada mascota.
-  - Editar sus datos.
-  - Consultar información básica como nombre, especie, raza, sexo, fecha de nacimiento y peso.
-  - No podrá acceder a mascotas pertenecientes a otros clientes.
-
-- **Turnos**
-  - Consultar sus turnos.
-  - Solicitar un nuevo turno para una de sus mascotas.
-  - Seleccionar fecha y horario disponible.
-  - Indicar el motivo de la consulta.
-  - Consultar el veterinario asignado, fecha, hora, estado e importe.
-  - Consultar cambios de estado del turno.
-  - Cancelar un turno cuando las reglas del sistema lo permitan.
-
-- **Tratamientos**
-  - Consultar los tratamientos indicados para sus mascotas.
-  - Ver el nombre, descripción, veterinario responsable, fecha de inicio, estado y cantidad de sesiones.
-  - Consultar el progreso y las sesiones asociadas al tratamiento.
-
-- **Historial clínico**
-  - Consultar el historial de cada mascota.
-  - Visualizar las atenciones realizadas y los tratamientos asociados.
-  - Consultar fechas, motivos, observaciones y profesionales intervinientes según la información registrada.
-
-- **Pagos**
-  - Consultar los pagos asociados a sus turnos.
-  - Visualizar importes, fechas y medios de pago.
-  - Consultar el estado económico de sus atenciones según los pagos registrados.
-
-- **Perfil**
-  - Consultar sus datos personales.
-  - Modificar los datos de perfil que el sistema habilite.
-
-### 3.2. Funcionalidades del veterinario
-
-El veterinario podrá organizar su agenda y acceder a la información clínica de las mascotas que atiende.
-
-- **Inicio / panel**
-  - Visualizar un resumen de su actividad.
-  - Consultar próximos turnos y tareas relacionadas con su agenda.
-
-- **Agenda**
-  - Visualizar turnos en formato calendario.
-  - Consultar la agenda por día y semana.
-  - Identificar horarios ocupados y disponibles.
-  - Consultar el detalle de cada turno.
-  - Acceder a la información de la mascota y del cliente asociado.
-
-- **Mascotas**
-  - Consultar las mascotas registradas en la clínica.
-  - Acceder a sus datos y a la información necesaria para la atención.
-
-- **Turnos**
-  - Consultar los turnos que tiene asignados.
-  - Visualizar motivo, fecha, hora, mascota y estado.
-  - Registrar observaciones y actualizar el estado de una atención según los permisos definidos.
-  - Crear sesiones de sus propios tratamientos.
-  - Completar sus turnos con notas clínicas.
-
-- **Tratamientos**
-  - Crear tratamientos para una mascota.
-  - Indicar nombre, descripción, fecha de inicio y cantidad total de sesiones.
-  - Consultar, actualizar y eliminar sus propios tratamientos.
-  - Registrar y consultar las sesiones del tratamiento mediante los turnos asociados.
-
-- **Historial clínico**
-  - Consultar el historial de las mascotas.
-  - Revisar atenciones realizadas y tratamientos.
-  - Incorporar observaciones clínicas a través de las operaciones habilitadas para el profesional.
-
-- **Perfil**
-  - Consultar y actualizar los datos personales permitidos.
-
-### 3.3. Funcionalidades de recepción
-
-El personal de recepción podrá gestionar las tareas administrativas y coordinar la atención de la clínica.
-
-- **Inicio / panel**
-  - Consultar un resumen de la actividad administrativa.
-  - Acceder a la agenda, turnos, clientes y pagos.
-
-- **Agenda**
-  - Visualizar los turnos en un calendario.
-  - Consultar la disponibilidad de los veterinarios.
-  - Crear turnos desde el calendario o desde una acción de nuevo turno.
-  - Seleccionar cliente, mascota, veterinario, fecha, horario y motivo.
-  - Evitar asignar turnos en horarios ocupados.
-  - Consultar turnos por día y semana.
-
-- **Turnos**
-  - Listar y consultar turnos de la clínica.
-  - Registrar turnos regulares y sesiones de tratamiento para los clientes.
-  - Confirmar, reprogramar, modificar, cancelar o eliminar turnos según las reglas del sistema.
-  - Registrar notas administrativas o clínicas.
-  - Eliminar turnos con confirmación previa, incluyendo sus pagos asociados.
-  - Consultar el estado de cada turno.
-
-- **Tratamientos**
-  - Consultar, crear, editar y eliminar tratamientos de cualquier veterinario.
-  - Asignar el veterinario responsable al crear un tratamiento.
-  - Consultar el progreso de las sesiones.
-
-- **Clientes**
-  - Consultar el listado de clientes.
-  - Buscar clientes y acceder a sus datos.
-  - Consultar las mascotas asociadas a cada cliente para facilitar la gestión de turnos.
-
-- **Pagos**
-  - Registrar pagos correspondientes a turnos.
-  - Indicar importe, fecha y medio de pago.
-  - Consultar pagos registrados.
-
-### 3.4. Funcionalidades del administrador
-
-El administrador tendrá una visión global del sistema y podrá gestionar sus principales recursos.
-
-- **Dashboard**
-  - Visualizar indicadores generales de la clínica.
-  - Consultar información resumida de turnos, usuarios, tratamientos y pagos.
-  - Consultar el balance económico a partir de los pagos registrados.
-
-- **Usuarios**
-  - Listar usuarios.
-  - Crear usuarios o habilitar perfiles según el procedimiento administrativo.
-  - Consultar y editar datos.
-  - Asignar o modificar roles mediante operaciones autorizadas.
-  - Activar o desactivar usuarios.
-
-- **Turnos**
-  - Consultar los turnos de toda la clínica.
-  - Filtrar y revisar turnos.
-  - Gestionar turnos según los permisos administrativos.
-
-- **Tratamientos**
-  - Consultar, crear, editar y eliminar tratamientos de toda la clínica.
-  - Asignar el veterinario responsable.
-  - Revisar su estado, progreso y la información asociada.
-
-- **Historial clínico**
-  - Consultar historiales de las mascotas para tareas de administración y supervisión, respetando las reglas de acceso establecidas.
-
-- **Pagos y balance**
-  - Consultar los pagos registrados.
-  - Revisar importes por período y la información económica disponible.
-  - Consultar el balance general de la clínica.
-
-## 4. Reglas generales del negocio
-
-Las siguientes reglas definen el comportamiento esperado de las funcionalidades principales. Las validaciones críticas deben ejecutarse en el backend, aunque los clientes también puedan validar datos para mejorar la experiencia de uso.
-
-### 4.1. Usuarios y roles
-
-- Cada usuario de la aplicación tendrá un perfil propio en la base de datos.
-- Los roles posibles son `client`, `veterinarian`, `receptionist` y `admin`.
-- El registro público, cuando esté habilitado, creará usuarios con rol `client`.
-- Un usuario no podrá asignarse a sí mismo un rol privilegiado enviando un valor desde la aplicación.
-- La creación o asignación de roles privilegiados deberá realizarse mediante un proceso administrativo autorizado.
-- Un usuario desactivado no podrá utilizar los recursos protegidos de la API.
-
-### 4.2. Mascotas
-
-- Cada mascota tendrá un único dueño registrado.
-- Un cliente solo podrá consultar y gestionar sus propias mascotas.
-- El personal veterinario y los roles administrativos accederán a las mascotas según sus permisos.
-- Las mascotas relacionadas con turnos o tratamientos no deben eliminarse físicamente si eso implica perder información histórica. Se priorizará la desactivación cuando corresponda.
-
-### 4.3. Turnos y agenda
-
-- Cada turno corresponde a una mascota y tiene un veterinario asignado.
-- Un turno puede estar asociado opcionalmente a un tratamiento.
-- Los estados contemplados son `pending`, `confirmed`, `completed` y `cancelled`.
-- La agenda utiliza bloques de 30 minutos, dentro de la franja de 09:00 a 17:30.
-- No se deben asignar dos turnos activos que se superpongan para un mismo veterinario.
-- Los turnos cancelados no deben bloquear un horario.
-- La disponibilidad debe comprobarse en el backend y de forma transaccional para evitar que dos solicitudes simultáneas reserven el mismo horario.
-- El cliente crea turnos `pending` y no puede reservar fechas ni horarios pasados.
-- Recepción, admin y veterinario crean turnos `confirmed` y pueden registrar fechas pasadas para atenciones históricas.
-- El veterinario asignado, recepción y admin pueden completar un turno confirmado registrando notas.
-- Veterinario, recepción y admin pueden enviar `notes`; el cliente no.
-- `PUT` reemplaza todo el turno y `PATCH` lo modifica parcialmente. El cliente solo usa `PATCH` para cancelar.
-- `DELETE` elimina físicamente el turno y sus pagos asociados dentro de una transacción.
-- Completar una sesión no cierra automáticamente el tratamiento; el cierre será una funcionalidad separada.
-- El importe base de referencia definido en la aplicación original para una consulta es de $10.000. Debe centralizarse como una configuración del sistema y no repetirse como un valor fijo en distintas pantallas.
-
-### 4.4. Tratamientos y sesiones
-
-- Un tratamiento pertenece a una mascota y tiene un veterinario responsable.
-- Un tratamiento puede contemplar una o varias sesiones.
-- Las sesiones concretas se representan mediante turnos asociados al tratamiento.
-- El veterinario puede crear, editar y eliminar solo sus propios tratamientos.
-- Recepción y admin pueden crear, editar y eliminar tratamientos de toda la clínica.
-- Al crear, el veterinario se asigna a sí mismo; recepción y admin indican el veterinario.
-- Los estados de tratamiento son `active` y `completed`; `cancelled` queda para registros legacy.
-- `DELETE` elimina el tratamiento, todas sus sesiones y todos sus pagos en una transacción.
-- El avance del tratamiento se consulta a partir de sus sesiones y del total previsto.
-- `totalSessions` no puede quedar por debajo de las sesiones completadas y agendadas.
-- Completar un tratamiento no cancela sesiones pendientes.
-- No se expone un endpoint de sesiones en esta fase.
-
-### 4.5. Historial clínico
-
-- El historial clínico pertenece conceptualmente a una mascota.
-- No se almacenará como una entidad duplicada independiente.
-- Se construirá a partir de los turnos realizados/completados y los tratamientos asociados a la mascota.
-- La información clínica debe conservar su relación con la mascota y el profesional que intervino.
-
-### 4.6. Pagos
-
-- Cada pago corresponde a un turno.
-- Se contemplan los medios de pago `cash`, `transfer` y `card`.
-- Un turno puede tener más de un pago, permitiendo representar pagos parciales.
-- Cada pago registra el usuario que lo cargó.
-- El balance se calculará a partir de los pagos almacenados y no de valores ingresados manualmente en el dashboard.
-
-## 5. Arquitectura general
-
-PataSana tendrá dos componentes principales:
-
-```text
-┌────────────────────────┐
-│     Aplicación Web     │
-│                        │
-│      React + Vite      │
-└───────────┬────────────┘
-            │
-            │  HTTPS / REST API
-            │
-┌───────────▼────────────┐
-│      Backend API       │
-│   Node.js + Express    │
-│                        │
-│ Autenticación JWT      │
-│ Autorización por rol   │
-│ Reglas de negocio      │
-│ Acceso a datos         │
-└───────────┬────────────┘
-            │
-┌───────────▼────────────┐
-│         MySQL          │
-│  Datos de la clínica   │
-└────────────────────────┘
-```
-
-### 5.1. Aplicación web
-
-- Tecnología: React 19 y Vite.
-- Lenguaje: JavaScript.
-- Navegación mediante rutas.
-- Interfaz responsive (adaptable a distintos tamaños de pantalla).
-- Vistas y acciones condicionadas por el rol.
-- Consumo de la API REST mediante una capa de servicios/API por funcionalidad.
-- La aplicación no se conectará directamente a MySQL.
-
-La aplicación web existente constituye la base de esta parte del proyecto. Su organización funcional y sus pantallas deberán adaptarse a la nueva arquitectura desacoplada.
-
-### 5.2. Backend y API REST
-
-- Tecnología prevista: Node.js y Express.
-- Expondrá endpoints HTTP para las funcionalidades del sistema.
-- Validará los datos recibidos.
-- Verificará la identidad del usuario autenticado.
-- Aplicará autorización según el rol y la propiedad de los recursos.
-- Ejecutará las reglas de negocio.
-- Consultará y modificará MySQL.
-- Devolverá respuestas JSON con códigos HTTP adecuados.
-- Será la única capa que tendrá acceso directo a la base de datos.
-
-El frontend web deberá consumir esta API; no debe implementar reglas de negocio críticas por su cuenta.
-
-### 5.3. Base de datos MySQL
-
-MySQL será la fuente de verdad de los datos del dominio de PataSana.
-
-Las tablas principales serán:
-
-- `users`: perfil del usuario, contraseña web, rol y estado.
-- `auth_tokens`: sesiones web con hash de token y revocación.
-- `pets`: mascotas y sus dueños.
-- `appointments`: turnos y agenda.
-- `treatments`: tratamientos indicados.
-- `payments`: pagos asociados a turnos.
-
-El historial clínico se obtendrá combinando los turnos completados y los tratamientos de una mascota. No tendrá una tabla independiente en esta primera versión.
-
-La estructura detallada, los atributos, las relaciones y las restricciones se documentan en `database.md`. El script de creación y carga demo se encuentra en `script.sql`.
-
-### 5.4. Autenticación web
-
-PataSana usa **JWT propio** para autenticar la aplicación web:
-
-- `POST /api/auth/register` crea un cliente web con contraseña bcrypt.
-- `POST /api/auth/login` verifica la contraseña y setea cookies.
-- El access token dura 15 minutos.
-- El hash del token se guarda en `auth_tokens`.
-- `POST /api/auth/logout` revoca el token.
-- Las escrituras exigen `X-CSRF-Token`.
-- No hay refresh token.
-- El cambio de contraseña se hace desde el perfil con la contraseña actual y la nueva dos veces.
-
-El rol y el estado siempre se leen desde MySQL.
-
-La cookie `access_token` es HttpOnly. La cookie `csrf_token` es legible por el frontend para enviar el header `X-CSRF-Token`.
-
-La especificación detallada está en `AUTH.md`.
-
-## 6. Modelo de dominio
-
-Las entidades principales y sus relaciones son:
-
-```text
-users
-  │
-  ├── 1:N ── pets
-  │             │
-  │             ├── 1:N ── appointments ── N:1 ── users (veterinarian)
-  │             │               │
-  │             │               ├── N:1 ── treatments (opcional)
-  │             │               │
-  │             │               └── 1:N ── payments
-  │             │
-  │             └── 1:N ── treatments
-  │
-  └── registra pagos (registered_by)
-```
-
-- Un cliente puede tener muchas mascotas.
-- Una mascota puede tener muchos turnos y tratamientos.
-- Un veterinario puede atender muchos turnos y ser responsable de muchos tratamientos.
-- Un tratamiento puede relacionarse con varios turnos que representan sus sesiones.
-- Un turno puede tener uno o varios pagos.
-- Un usuario del personal puede registrar muchos pagos.
-
-Los detalles de integridad referencial y restricciones se encuentran en `database.md`.
-
-## 7. Flujos principales de uso
-
-### 7.1. Registro web
-
-1. El usuario envía nombre, apellido, email y contraseña a `POST /api/auth/register`.
-2. La API valida los datos.
-3. La API hashea la contraseña con bcrypt 12.
-4. La API crea el usuario con rol `client` y contraseña hasheada.
-5. El usuario inicia sesión con `POST /api/auth/login`.
-
-### 7.2. Inicio de sesión web
-
-1. El usuario envía email y contraseña a `POST /api/auth/login`.
-2. La API verifica bcrypt.
-3. La API firma un JWT de 15 minutos.
-4. La API guarda el hash del token en `auth_tokens`.
-5. La API setea las cookies `access_token` y `csrf_token`.
-6. El navegador envía la cookie en cada request.
-7. Las escrituras envían `X-CSRF-Token`.
-8. `POST /api/auth/logout` revoca el token.
-
-### 7.3. Solicitud y atención de un turno
-
-1. El cliente selecciona una de sus mascotas.
-2. Consulta fechas y horarios disponibles.
-3. Selecciona un horario e informa el motivo.
-4. La API valida la disponibilidad y registra el turno.
-5. Recepción y veterinario pueden consultar el turno en sus respectivas agendas.
-6. El personal autorizado actualiza su estado durante el proceso de atención.
-7. Una vez realizada la consulta, el turno puede quedar como `completed` y formar parte del historial clínico.
-
-### 7.4. Registro de un tratamiento
-
-1. El veterinario selecciona una mascota.
-2. Registra el tratamiento, sus observaciones, fecha de inicio y cantidad de sesiones.
-3. La API guarda el tratamiento.
-4. Se crean o asocian turnos para representar las sesiones.
-5. El veterinario y el cliente pueden consultar el progreso según sus permisos.
-6. El estado del tratamiento se actualiza a medida que avanza o finaliza.
-
-### 7.5. Registro y consulta de pagos
-
-1. Un usuario autorizado del personal selecciona el turno correspondiente.
-2. Registra el importe y el medio de pago.
-3. La API valida los datos y guarda el pago.
-4. El cliente puede consultar sus pagos.
-5. El administrador puede consultar los pagos generales y el balance de la clínica.
-
-## 8. Seguridad y permisos
-
-La seguridad no dependerá únicamente de ocultar botones o pantallas en el frontend.
-
-- Los endpoints protegidos exigirán una cookie JWT web.
-- El backend verificará firma, emisor, audiencia, expiración y hash del token en `auth_tokens`.
-- El backend consultará el usuario en MySQL y comprobará que esté activo.
-- La autorización se resolverá en el backend según el rol almacenado en MySQL.
-- El backend verificará la propiedad de los recursos: por ejemplo, un cliente solo podrá acceder a sus mascotas y a la información asociada a ellas.
-- No se permitirá que el frontend decida o fuerce su propio rol.
-- El secreto JWT y las contraseñas de la base de datos serán secretos del servidor; nunca se incluirán en el código de React.
-- Los tokens web se guardan como hash SHA-256 en `auth_tokens`; no se guarda el JWT crudo.
-- La cookie web es `HttpOnly` y las escrituras exigen CSRF.
-- Las comunicaciones con el backend deberán realizarse mediante HTTPS en entornos desplegados.
-- Los errores no deberán exponer contraseñas, tokens ni información sensible.
-
-## 9. Alcance técnico y entregables
-
-El proyecto contempla la construcción e integración de los siguientes componentes:
-
-| Componente | Tecnología | Responsabilidad |
-|---|---|---|
-| Frontend web | React 19 + Vite | Interfaz web y operaciones por rol. |
-| Backend | Node.js + Express | API REST, reglas de negocio, validaciones y permisos. |
-| Base de datos | MySQL | Persistencia de usuarios de dominio y datos veterinarios. |
-| Autenticación web | Express JWT + bcrypt | Registro, login, cookies HttpOnly, CSRF y sesiones en MySQL. |
-
-### Entregables funcionales
-
-- Aplicación web operativa.
-- API REST para la aplicación web.
-- Base de datos MySQL con relaciones y restricciones.
-- Control de acceso por roles.
-- Gestión de mascotas, turnos, tratamientos, historial clínico y pagos.
-- Documentación técnica y funcional necesaria para ejecutar y mantener el proyecto.
-
-## 10. Fuera del alcance inicial
-
-Para mantener acotada la primera versión, no se consideran funcionalidades centrales:
-
-- Teleconsulta o videollamadas entre veterinario y cliente.
-- Recetas electrónicas con firma digital.
-- Integración con laboratorios externos.
-- Integración con sistemas contables o medios de pago externos.
-- Comercio electrónico o venta de productos veterinarios.
-- Geolocalización y seguimiento de mascotas.
-- Multi-sucursal o administración de varias clínicas independientes.
-
-Estas funcionalidades podrían evaluarse como ampliaciones futuras, pero no deben asumirse como requisitos de la primera versión.
-
-## 11. Criterios generales de implementación
-
-- **Una única fuente de datos:** la web consumirá la API y trabajará sobre la misma base MySQL.
-- **Backend responsable de las reglas:** las validaciones de negocio, autorización y consistencia no dependerán del frontend.
-- **Separación de responsabilidades:** Express JWT administra las sesiones web; MySQL administra dominio, roles y tokens web hasheados.
-- **Interfaces por rol:** cada perfil visualizará las operaciones que tiene permitidas.
-- **Contratos consistentes:** el frontend utilizará los endpoints, parámetros y estructuras de respuesta documentados.
-- **Manejo de estados:** las operaciones deberán contemplar carga, éxito, errores y resultados vacíos.
-- **Idioma:** la interfaz y los mensajes de la aplicación estarán en español.
-- **Fechas:** la API utilizará formatos consistentes (preferentemente ISO 8601) y cada cliente los presentará en formato local.
-- **Trazabilidad:** las operaciones administrativas relevantes deberán conservar quién las realizó cuando el modelo lo requiera.
-- **Commits:** se utilizará Conventional Commits, por ejemplo `feat:`, `fix:`, `refactor:` y `docs:`.
-
-## 12. Documentación relacionada
-
-- `database.md`: documentación del dominio relacional, tablas, atributos, relaciones y restricciones.
-- `script.sql`: setup completo. Elimina y recrea la base, crea las tablas y carga los datos demo.
-- `AUTH.md`: implementación de autenticación web con JWT.
-- `api.md`: especificación de la API REST.
-
-Estos documentos complementan este README. Si una decisión técnica cambia, deberán actualizarse de forma consistente.
+La autenticación es exclusivamente web. La API emite un JWT propio, lo envía en una cookie HttpOnly y protege las escrituras con CSRF. Las contraseñas se guardan con bcrypt y las sesiones se registran en MySQL.
 
 ---
 
-**PataSana — Trabajo Integrador · Instituto Da Vinci**
+## 2. Estado del proyecto
+
+| Componente | Estado |
+|---|---|
+| API REST | Implementada |
+| Autenticación web JWT + CSRF | Implementada |
+| Base de datos y seed | Implementados en `script.sql` |
+| Frontend React | Integrado con la API real |
+| Tests del backend | 153 tests pasando con `node:test` |
+| Documentación | `README.md`, `api.md`, `AUTH.md` y `database.md` |
+
+El frontend no utiliza mocks ni `localStorage` para datos de negocio.
+
+---
+
+## 3. Stack tecnológico
+
+| Componente | Tecnología |
+|---|---|
+| Runtime | Node.js |
+| Framework HTTP | Express 5 |
+| Base de datos | MySQL 8.0.16+ |
+| Driver MySQL | `mysql2/promise` |
+| Autenticación | JWT + cookies HttpOnly |
+| Contraseñas | bcrypt |
+| Validación | Zod |
+| Seguridad HTTP | Helmet + CORS + CSRF |
+| Tests | `node:test` + `assert` |
+
+No se usa ORM: las consultas SQL son parametrizadas y se ejecutan con `mysql2`.
+
+---
+
+## 4. Puesta en marcha
+
+### Requisitos
+
+- Node.js 20.19+ o 22.12+.
+- npm.
+- MySQL 8.0.16+.
+- MySQL Workbench o cliente equivalente.
+- Git.
+
+### Instalación
+
+```bash
+git clone https://github.com/marcosDiFilippo/backend_final_pd_difilippo_pinerua_vilca.git
+cd backend_final_pd_difilippo_pinerua_vilca
+npm ci
+```
+
+Crear `.env` a partir de `.env.example`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Completar las credenciales de MySQL y el secreto JWT.
+
+### Crear la base y cargar el seed
+
+```bash
+npm run db:setup
+```
+
+`npm run db:setup` ejecuta `script.sql`, que:
+
+1. Elimina la base `patasana` si existe.
+2. La vuelve a crear.
+3. Crea las tablas, restricciones e índices.
+4. Carga los usuarios, mascotas, tratamientos, turnos y pagos de demostración.
+
+> Es una operación destructiva. No debe ejecutarse en producción.
+
+El usuario configurado en `DB_USER` necesita permisos para crear y recrear la base. En un entorno local puede usarse un usuario administrador de MySQL.
+
+### Levantar la API
+
+```bash
+npm run dev
+```
+
+La API queda disponible en `http://localhost:3000`.
+
+Verificación:
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+---
+
+## 5. Variables de entorno
+
+Archivo `.env.example`:
+
+```env
+NODE_ENV=development
+PORT=3000
+
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=patasana_app
+DB_PASSWORD=
+DB_NAME=patasana
+
+JWT_ACCESS_TOKEN_SECRET=change-this-secret
+JWT_ACCESS_TTL_SECONDS=900
+JWT_ISSUER=patasana-web
+JWT_AUDIENCE=patasana-api
+BCRYPT_ROUNDS=12
+
+COOKIE_SECURE=false
+COOKIE_SAME_SITE=lax
+CORS_ORIGIN=http://localhost:5173
+
+CLINIC_TIMEZONE=America/Argentina/Buenos_Aires
+DEFAULT_CONSULTATION_AMOUNT=10000
+```
+
+- `JWT_ACCESS_TOKEN_SECRET` es obligatorio.
+- `DB_USER` y `DB_NAME` son obligatorios.
+- `CLINIC_TIMEZONE` se usa para calcular disponibilidad y validar fechas.
+- `DEFAULT_CONSULTATION_AMOUNT` es el importe base de una consulta creada por un cliente.
+
+---
+
+## 6. Scripts
+
+| Comando | Descripción |
+|---|---|
+| `npm run dev` | Inicia la API con recarga automática. |
+| `npm start` | Inicia la API en modo normal. |
+| `npm run db:setup` | Ejecuta `script.sql` y recrea la base con el seed. |
+| `npm test` | Ejecuta los 153 tests con `node:test`. |
+
+---
+
+## 7. Usuarios de demostración
+
+| Email | Contraseña | Rol |
+|---|---|---|
+| `admin@patasana.com` | `Admin1234` | `admin` |
+| `cliente@patasana.com` | `123456` | `client` |
+| `veterinario@patasana.com` | `123456` | `veterinarian` |
+| `recepcion@patasana.com` | `123456` | `receptionist` |
+
+> Son credenciales de demostración. Cambiarlas en un entorno real.
+
+---
+
+## 8. Roles
+
+| Rol | Descripción |
+|---|---|
+| `client` | Cliente y dueño de mascotas. |
+| `veterinarian` | Profesional de la clínica. |
+| `receptionist` | Personal administrativo y de agenda. |
+| `admin` | Administrador del sistema. |
+
+El rol y el estado del usuario se leen siempre desde MySQL. La API no confía en un rol enviado por el cliente.
+
+---
+
+## 9. Funcionalidades
+
+### Cliente
+
+- Registro, login y perfil propio.
+- Gestión de sus mascotas.
+- Solicitud y cancelación de turnos.
+- Consulta de tratamientos, historial y pagos.
+
+### Veterinario
+
+- Agenda y turnos propios.
+- Confirmación y atención de turnos con notas.
+- Creación, edición y seguimiento de tratamientos.
+- Sesiones representadas por turnos.
+- Consulta de mascotas e historial.
+
+### Recepción
+
+- Agenda general de todos los veterinarios.
+- Creación, reprogramación, edición y eliminación de turnos.
+- Consulta de clientes y mascotas.
+- Registro, edición y eliminación de pagos.
+- Confirmación y atención de turnos.
+
+### Administrador
+
+- Gestión de usuarios, roles y estados.
+- Supervisión de turnos, tratamientos, historial y pagos.
+- Reportes y balance general.
+
+---
+
+## 10. Arquitectura
+
+```text
+backend/
+├── script.sql
+├── README.md
+├── api.md
+├── AUTH.md
+├── database.md
+├── .env.example
+├── package.json
+├── scripts/
+│   └── db-setup.js
+├── src/
+│   ├── app.js
+│   ├── server.js
+│   ├── config/
+│   │   ├── db.js
+│   │   └── env.js
+│   ├── routes/
+│   ├── controllers/
+│   ├── services/
+│   ├── repositories/
+│   ├── domain/rules/
+│   ├── validators/
+│   ├── middlewares/
+│   └── utils/
+└── tests/
+    ├── integration/
+    └── unit/
+```
+
+### Capas
+
+| Capa | Responsabilidad |
+|---|---|
+| `routes/` | Declara endpoints, middlewares y controllers. |
+| `controllers/` | Traduce HTTP a llamadas de servicio y arma respuestas. |
+| `services/` | Reglas de negocio, autorización por ownership y transacciones. |
+| `repositories/` | SQL parametrizado y mapeo de filas a DTO. |
+| `domain/rules/` | Reglas puras de agenda, disponibilidad y tratamientos. |
+| `validators/` | Validación sintáctica con Zod. |
+| `middlewares/` | Autenticación, roles, CSRF, validación y errores. |
+
+La regla de dependencia principal es:
+
+```text
+routes → controllers → services → repositories
+```
+
+Los servicios pueden usar `domain/rules`; los repositorios no se llaman entre sí.
+
+---
+
+## 11. Modelo de dominio
+
+Tablas principales:
+
+| Tabla | Descripción |
+|---|---|
+| `users` | Usuarios, contraseña web, rol y estado. |
+| `auth_tokens` | Sesiones web con hash del JWT y revocación. |
+| `pets` | Mascotas y su dueño. |
+| `appointments` | Turnos, agenda y sesiones de tratamiento. |
+| `treatments` | Tratamientos indicados. |
+| `payments` | Pagos asociados a turnos. |
+
+El historial clínico no tiene una tabla propia: se deriva de los turnos completados y los tratamientos de cada mascota.
+
+Los detalles de columnas, relaciones, CHECKs e índices están en `database.md`.
+
+---
+
+## 12. Reglas de negocio destacadas
+
+- Los turnos se agendan en bloques de 30 minutos.
+- La agenda abre a las 09:00 y cierra a las 17:30.
+- Un turno debe terminar antes o a las 17:30.
+- La duración debe ser múltiplo de 30, entre 30 y 510 minutos.
+- Un veterinario no puede tener dos turnos superpuestos.
+- Los turnos cancelados no bloquean horarios.
+- Un cliente solo puede cancelar sus propios turnos antes del inicio.
+- Un cliente no puede modificar el importe, el estado ni las notas de un turno.
+- Completar un turno exige notas.
+- Un turno puede tener varios pagos parciales.
+- Los pagos no pueden superar el importe del turno.
+- El veterinario solo opera sus propios turnos y tratamientos.
+- Recepción y administración pueden operar sobre turnos y tratamientos de cualquier veterinario.
+- Un tratamiento puede tener varias sesiones representadas por turnos.
+
+---
+
+## 13. API REST
+
+La API se expone bajo `/api` y usa un envelope uniforme:
+
+```json
+{
+  "success": true,
+  "data": {}
+}
+```
+
+Los listados agregan `meta` con paginación.
+
+### Endpoints principales
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| `POST` | `/api/auth/register` | Registro de clientes |
+| `POST` | `/api/auth/login` | Login y creación de cookies |
+| `POST` | `/api/auth/logout` | Logout y revocación |
+| `GET` | `/api/auth/me` | Perfil de la sesión |
+| `PATCH` | `/api/auth/me` | Actualizar perfil |
+| `PATCH` | `/api/auth/me/password` | Cambiar contraseña |
+| `GET` | `/api/users` | Listar usuarios según rol |
+| `POST` | `/api/users` | Crear usuario (admin) |
+| `PATCH` | `/api/users/:id` | Actualizar usuario (admin) |
+| `GET` | `/api/veterinarians` | Listar veterinarios |
+| `GET` | `/api/veterinarians/:id/availability` | Consultar disponibilidad |
+| `GET/POST` | `/api/pets` | Listar o crear mascotas |
+| `GET/PUT/DELETE` | `/api/pets/:id` | Consultar, actualizar o dar de baja |
+| `GET/POST` | `/api/appointments` | Listar o crear turnos |
+| `GET/PUT/PATCH/DELETE` | `/api/appointments/:id` | Consultar o gestionar un turno |
+| `GET/POST` | `/api/treatments` | Listar o crear tratamientos |
+| `GET/PUT/DELETE` | `/api/treatments/:id` | Consultar o gestionar un tratamiento |
+| `GET/POST` | `/api/payments` | Listar o registrar pagos |
+| `GET/PATCH/DELETE` | `/api/payments/:id` | Consultar, editar o eliminar un pago |
+| `GET` | `/api/reports/summary` | Reporte y balance (admin) |
+| `GET` | `/api/health` | Estado de la API y MySQL |
+
+La especificación completa está en `api.md`.
+
+---
+
+## 14. Seguridad y sesión
+
+- JWT firmado con `HS256`.
+- Cookie `access_token` HttpOnly, `Path=/api`.
+- Cookie `csrf_token` legible por el frontend.
+- Header `X-CSRF-Token` obligatorio en escrituras web.
+- Hash SHA-256 del JWT en `auth_tokens`; no se guarda el token crudo.
+- Expiración del access token: 15 minutos por defecto.
+- Sin refresh token.
+- El rol y el estado se consultan en MySQL en cada request autenticada.
+- Ownership de mascotas, turnos, tratamientos y pagos.
+- Contraseñas con bcrypt.
+- Helmet, CORS con allowlist y límite de body.
+
+### Sesión expirada en el frontend
+
+El frontend detecta los errores de sesión y redirige silenciosamente a `/`:
+
+- `401 UNAUTHORIZED`
+- `401 INVALID_TOKEN`
+- `401 TOKEN_REVOKED_OR_EXPIRED`
+- `403 ACCOUNT_DISABLED`
+
+No muestra mensajes técnicos de autenticación en la UI. Los errores de credenciales incorrectas y de contraseña actual incorrecta sí se muestran en sus formularios.
+
+La implementación completa está en `AUTH.md`.
+
+---
+
+## 15. Testing
+
+```bash
+npm test
+```
+
+Estado actual: **153 tests pasando**.
+
+Los tests usan `node:test` y `assert`:
+
+- **Unitarios:** reglas de agenda, disponibilidad, tratamientos, tokens y validadores Zod.
+- **Integración HTTP:** `app.listen(0)` y `fetch` para verificar contratos de autenticación y respuestas `401` en endpoints protegidos.
+
+No hay herramienta de cobertura ni una base de datos de test dedicada para toda la suite.
+
+---
+
+## 16. Base de datos
+
+El script canónico es `script.sql`.
+
+- Crea la base `patasana`.
+- Crea las seis tablas.
+- Define FKs, CHECKs e índices.
+- Carga el seed de demostración.
+- No hay migraciones: el setup es destructivo y completo.
+
+Detalle completo en `database.md`.
+
+---
+
+## 17. Fuera de alcance
+
+- Teleconsulta o videollamadas.
+- Recetas electrónicas con firma digital.
+- Integración con laboratorios o contabilidad.
+- Pasarelas de pago online.
+- Comercio electrónico.
+- Geolocalización de mascotas.
+- Multi-sucursal.
+- Notificaciones push.
+
+---
+
+## 18. Limitaciones conocidas
+
+- No hay job automático de limpieza de `auth_tokens`.
+- La UI de administración bloquea desactivar al último admin o a uno mismo, pero el backend no replica esa validación.
+- No hay refresh token; la sesión expira a los 15 minutos.
+- El frontend no tiene suite automatizada de tests.
+- La suite del backend no cubre todos los flujos CRUD contra MySQL real.
+
+---
+
+## 19. Documentación relacionada
+
+| Documento | Contenido |
+|---|---|
+| `api.md` | Contrato de la API, endpoints, permisos y errores. |
+| `AUTH.md` | Autenticación web, JWT, cookies y CSRF. |
+| `database.md` | Esquema relacional, restricciones y seed. |
+| `script.sql` | Setup completo de la base. |
+| Frontend | [README del frontend](https://github.com/marcosDiFilippo/frontend_final_pd_difilippo_pinerua_vilca) |
+
+Si cambia el esquema, actualizar `database.md` y `script.sql`. Si cambia el contrato, actualizar `api.md` y el frontend.
+
+---
+
+**PataSana — Trabajo Integrador Final · Instituto Da Vinci**
